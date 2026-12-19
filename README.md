@@ -2,17 +2,46 @@
 
 A family archive for winter recipes, knitting lessons and stories. Built for Winter Hacks 2026.
 
-**Phase 3 • Offline Rasoi** turns a recording into an editable recipe. Upload a Rasoi clip, choose **Open recipe**, then transcribe locally or paste instructions. Review measurements, cooking cues and source frames before saving. **Phase 4 • Offline Bunaai** turns spoken knitting lessons into editable rows with stitch-count checks. **Phase 5 • Offline Kahaani** turns a family memory into a three-page illustrated storybook. [AWS transcription](docs/aws.md) is optional and disabled unless configured.
+Turn a recording or written notes into a **Rasoi** recipe, a **Bunaai** knitting pattern with stitch checks, or a **Kahaani** illustrated storybook. Save drafts locally and export them for family members.
 
-## Trial-backed AWS testing
+## How to run
 
-Use [the trial workflow](docs/aws.md#trial-workflow) for a credit check, private staging and a repeatable test through all three editors. Run `scripts/start-trial.sh` for the guarded AWS app on port 8147. Local mode remains available separately.
+**Already set up?** From the repository root run `scripts/start-offline.sh`, then open [the family library](http://127.0.0.1:8146). Stop with Ctrl+C. If the port is busy, use `PORT=8150 scripts/start-offline.sh` and open port 8150 instead.
 
-[Bedrock review](docs/aws.md#optional-bedrock-review) offers opt-in draft edits in all three editors and an optional video frame for recipes. The [regional tests](docs/live-results.md) found authorization and token quota blocks. The offline workflows and Transcribe remain usable.
+**First run on macOS or Linux** requires Git, Python 3.13 with venv and Node.js 22.12+ with npm. Skip the first two commands if you are already in the repository.
+
+```sh
+git clone https://github.com/Parth-Dande/andaaz-se.git
+cd andaaz-se
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt
+(cd frontend && npm ci)
+scripts/start-offline.sh
+```
+
+Open [http://127.0.0.1:8146](http://127.0.0.1:8146). Choose **Red scarf**, change seven repeats to six, save and reopen. Samples and written notes work without AWS or a speech model. For local audio recognition, follow the [Whisper instructions](#offline-recipe-walkthrough).
+
+Run `scripts/check-offline.sh` for backend tests, frontend tests and a production frontend build. The launchers and test script prefer `.venv313` if present, then `.venv`. Set `PYTHON=.venv/bin/python` explicitly to override this.
+
+[Final handoff and remaining work](FINAL.md) · [Demo checklist](docs/demo.md) · [Test evidence](docs/live-results.md)
+
+## Optional AWS mode
+
+After local installation, follow the [AWS setup and permissions guide](docs/aws.md#trial-workflow). With AWS CLI v2 and a configured profile, run
+
+```sh
+export AWS_PROFILE=andaaz-se AWS_REGION=ap-south-1
+aws sts get-caller-identity
+scripts/start-trial.sh
+```
+
+Open [http://127.0.0.1:8147](http://127.0.0.1:8147). The launcher checks credits and can create a private staging bucket. Usage can incur charges. Run one mode at a time when sharing the same library.
+
+**Live status** — S3 and Transcribe passed for all three collections. Bedrock suggestions remain blocked by AWS quotas. Use the local draft and save it directly. See [regional checks](docs/live-results.md#regional-bedrock-checks) and [retest instructions](FINAL.md#after-aws-responds).
 
 ## Offline edition
 
-After the initial dependency installation below, launch with `scripts/start-offline.sh`. The launcher rebuilds the frontend, binds only to localhost and disables AWS transcription. [Watch the 55-second illustrated preview](frontend/public/preview.mp4) or play it from the family library. It illustrates sample outputs with silent captions.
+The launcher rebuilds the frontend, binds only to localhost and disables AWS transcription. [Watch the 55-second illustrated preview](frontend/public/preview.mp4) or play it from the family library. It illustrates sample outputs with silent captions.
 
 Select **Written notes** for a new entry in any collection. Notes work without a recording or a speech model. A saved recipe or pattern can also provide the source for a separate book.
 
@@ -28,18 +57,7 @@ To use a personal recording, choose a collection, enter a title and upload media
 
 [Demo script and checklist](docs/demo.md) · [Submission draft](docs/submission.md) · [Optional AWS setup](docs/aws.md)
 
-## Run locally
-
-Use Node 22.12+ and Python 3.13 (recommended for local speech). From the repository root on macOS or Linux run
-
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r backend/requirements.txt
-(cd frontend && npm ci && npm run build)
-.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8146
-```
-
-Open http://127.0.0.1:8146. Rebuild the frontend after edits. Run tests with `.venv/bin/python -m unittest -v`. Run the frontend tests with `(cd frontend && npm test)`. Backend tests use temporary media files.
+## Storage and privacy
 
 The app accepts WAV, MP3, M4A, MP4 and WebM files up to 50 MiB. It checks file headers. Playback depends on browser codec support. Use trusted clips with consent. Local files and the SQLite index live in the ignored .data directory. This single-user prototype has no accounts or encryption at rest. Keep it on loopback. Local mode needs no cloud credentials. The automated suite simulates AWS. The [live checks](docs/live-results.md) separately exercised S3 and Transcribe.
 
@@ -66,7 +84,7 @@ echo '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe  .models/
 3. Choose **Make recipe**. Replay a timestamp to check a quantity. Video shows frames from around that moment. The person reviewing the recipe interprets the gesture. Audio-only clips have no frames.
 4. Fill in missing amounts only when known. Edit steps and cues, then **Save recipe** before refreshing. Rebuilding replaces draft edits. Deleting the recording also deletes its recipe.
 
-Local speech uses [pywhispercpp](https://github.com/absadiki/pywhispercpp) on CPU. Speech recognition can be wrong. Extraction uses a small English, Hindi and Hinglish vocabulary and preserves narration order. It can miss ingredients or merge repeated amounts. Review the draft and add missing ingredients by hand. No automatic gesture measurement, cloud inference or step reordering is performed in this version.
+Local speech uses [pywhispercpp](https://github.com/absadiki/pywhispercpp) on CPU. Speech recognition can be wrong. Extraction uses a small English, Hindi and Hinglish vocabulary and preserves narration order. It can miss ingredients or merge repeated amounts. Review the draft and add missing ingredients by hand. Offline mode does not measure gestures, call cloud models or reorder steps automatically.
 
 ## Offline knitting walkthrough
 

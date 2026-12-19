@@ -113,6 +113,7 @@ class BedrockTests(unittest.TestCase):
             result=self.client.post(api,headers=HEADERS,json=payload)
             self.assertEqual(result.status_code,502)
             self.assertIn('verifying',result.json()['detail'])
+            self.assertIn('Support Center',result.json()['detail'])
             self.assertNotIn('Private details',result.text)
             self.assertEqual(self.cloud.session.client.call_args.kwargs['region_name'],'ap-northeast-1')
             self.runtime.converse.assert_called_once()

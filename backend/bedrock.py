@@ -134,7 +134,7 @@ def install_bedrock(app, connect, cloud, frame_bytes):
             request_id = exc.response.get('ResponseMetadata',{}).get('RequestId','') if isinstance(exc,ClientError) else ''
             reason = f'AWS review failed ({code}). Check access and credits.'
             if code == 'AccessDeniedException' and 'currently being verified' in message:
-                reason = 'AWS is verifying the account. If this lasts over two hours, contact aws-verification@amazon.com.'
+                reason = 'AWS is verifying the account. If this lasts over two hours, check your case or contact AWS Support through Support Center.'
             elif code == 'ThrottlingException':
                 reason = ('Bedrock blocked this request under the daily token limit. Check AWS Service Quotas before retrying.'
                           if 'tokens per day' in message else 'Bedrock is throttling requests. Try again later.')

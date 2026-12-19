@@ -1,6 +1,6 @@
-# Phase 2 • Optional AWS transcription
+# Optional AWS transcription and Bedrock review
 
-Saving a recording always stays local. Cloud processing requires a configured bucket and clicking **Transcribe audio**. Get permission to process the recording first. Only the decoded audio track leaves the computer. Language choices are Hindi, Indian English and US English.
+Saving a recording always stays local. Transcription requires a configured bucket and clicking **Transcribe audio**. Get permission to process the recording first. Transcription sends only the decoded audio track. [Bedrock review](#optional-bedrock-review) separately sends draft content and optionally one recipe frame. Language choices are Hindi, Indian English and US English.
 
 ## Account and spending
 
@@ -94,7 +94,7 @@ aws bedrock get-foundation-model-availability --region "$region" --model-id amaz
 aws service-quotas get-service-quota --region "$region" --service-code bedrock --quota-code L-45E0AD92 --query 'Quota.[QuotaName,Value,Adjustable]'
 ```
 
-An AUTHORIZED result alone cannot verify runtime access. Check the applied Nova Lite request and daily token limits in AWS Service Quotas for the same endpoint. If a required quota is zero and cannot be adjusted, contact AWS Support before rerunning. Include the region, model, quota code and private request IDs. For a pending account verification, follow the time window and contact instructions in the AWS response. Do not publish account details or request IDs. The live runner exits unsuccessfully if any model review fails, even if the local fallback saves correctly.
+An AUTHORIZED result alone cannot verify runtime access. Check the applied Nova Lite request and daily token limits in AWS Service Quotas for the same endpoint. If a required quota is zero and cannot be adjusted, contact AWS Support before rerunning. Include the region, model, quota code and private request IDs. For pending verification, follow up in [AWS Support Center](https://console.aws.amazon.com/support/home#/case/history). The email address in the original verification error returned an unmonitored mailbox notice. Do not publish account details or request IDs. The live runner exits unsuccessfully if any model review fails, even if the local fallback saves correctly.
 
 ```sh
 .venv/bin/python -m backend.live_check --bedrock /path/recipe.wav /path/scarf.wav /path/story.wav
