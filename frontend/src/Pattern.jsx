@@ -1,18 +1,12 @@
+import {EnglishDraft,useEnglishDraft} from './EnglishDraft'
 import Bedrock from './Bedrock'
 import Guide from './Guide'
 import React, {useEffect, useRef, useState} from 'react'
 import {Spool, X, Play} from 'lucide-react'
 
-const example = `Use wool yarn.
-Use 4 mm needles.
-Cast on 26 stitches.
-Leave one edge stitch on each side.
-[00:04] Row 1: knit two, purl two. Repeat seven times.
-[00:10] Row 2: K2, P2 x 6.
-Bind off loosely.`
 const number = value => value === '' ? null : Number(value)
 
-export default function Pattern({clip,onSaved,bedrock}){
+export default function Pattern({clip,onSaved,bedrock,autoCreate,choice}){
   const dialog=useRef()
   const player=useRef()
   const [text,setText]=useState('')
@@ -52,6 +46,8 @@ export default function Pattern({clip,onSaved,bedrock}){
     setError('')
     try{await action()}catch(e){setError(e.message)}finally{setBusy(false)}
   }
+  const flow=useEnglishDraft({clip,editor:'pattern',bedrock,choice,api,onSaved,setText,
+    apply(result){setPattern(result);setStatus('Unsaved changes')}})
   function open(){
     dialog.current.showModal()
     if(status==='Unsaved changes') return
@@ -61,6 +57,7 @@ export default function Pattern({clip,onSaved,bedrock}){
       setText(data.draft?.text || data.source)
       setPattern(data.draft)
       setStatus('')
+      if(autoCreate && !data.draft) await flow.generate(data.source)
     })
   }
   function changeText(value){
@@ -79,9 +76,9 @@ export default function Pattern({clip,onSaved,bedrock}){
       value={pattern[key]??''} onChange={e=>edit({[key]:numeric?number(e.target.value):e.target.value})}/></label>
   }
   return <div className="rasoi bunaai">
-    <button className="cook launch" onClick={open}><Spool size={18}/> Open knitting pattern</button>
+    <button className="cook launch" disabled={busy} onClick={open}><Spool size={18}/> Open knitting pattern</button>
     <dialog ref={dialog} aria-label="Knitting pattern" onClose={()=>player.current?.pause()}>
-      <div className="recipeHead"><b>Bunaai · Local pattern</b><span role="status">{busy?'Working locally…':status}</span>
+      <div className="recipeHead"><b>Knitting pattern</b><span role="status">{busy?(flow.progress||'Working…'):status}</span>
         <button aria-label="Close pattern" onClick={()=>dialog.current.close()}><X size={18}/></button>
       </div>
       <h2>{clip.title}</h2>
@@ -89,6 +86,8 @@ export default function Pattern({clip,onSaved,bedrock}){
         <div>
           {clip.bytes===0?<span className="exampleTag">{clip.mime==='text/plain'?'Text example':'Written notes'} · No recording</span>:React.createElement(clip.mime.startsWith('video')?'video':'audio',{ref:player,controls:true,preload:'none',src:'/api/clips/'+clip.id})}
           <h3>1. Review the lesson</h3>
+          <details className="sourceWords" open={!pattern || !!error}>
+          <summary>Review or correct source words</summary>
           {speech && <div className="tools">
             <select aria-label="Knitting lesson language" disabled={busy} value={language} onChange={e=>setLanguage(e.target.value)}>
               <option value="en">English</option><option value="hi">Hindi</option><option value="auto">Detect language</option>
@@ -99,12 +98,15 @@ export default function Pattern({clip,onSaved,bedrock}){
             }}>Transcribe locally</button>
           </div>}
           <span>{speech?'Use 1 second to 10 minutes of audio or enter the lesson below. ':''}Use a separate line for each row.{clip.bytes>0 && ' Add [mm:ss] to link a row to the recording.'}</span>
-          <textarea aria-label="Knitting transcript" placeholder={example} rows="9" disabled={busy} maxLength={12000} value={text} onChange={e=>changeText(e.target.value)}/>
+          <textarea aria-label="Knitting transcript" placeholder="Type or paste the source words" rows="9" disabled={busy} maxLength={12000} value={text} onChange={e=>changeText(e.target.value)}/>
           {!text && <button onClick={()=>changeText(example)} disabled={busy}>Try a sample scarf lesson</button>}
+          <EnglishDraft flow={flow} clip={clip} bedrock={bedrock} text={text} run={run} busy={busy}
+            existing={pattern} label="pattern"/>
           <button className="cook" disabled={!text.trim()||busy} onClick={()=>{
             if(pattern && !confirm('Rebuild the draft? This replaces your current pattern edits.')) return
             run(async()=>{setPattern(await api('','POST',{text}));setStatus('Unsaved changes')})
-          }}>{pattern?'Rebuild pattern':'Create pattern'}</button>
+          }}>{bedrock?'Build locally':pattern?'Rebuild pattern':'Create pattern'}</button>
+          </details>
           <details><summary>Stitch notation</summary>
             <span>K2 means knit two, P2 means purl two. K2tog and SSK each turn two stitches into one. KFB turns one into two. YO adds one. Enter one complete repeat per row, excluding the edges. Enter 1 for a single pass.</span>
           </details>

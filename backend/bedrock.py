@@ -9,7 +9,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field, ValidationError
 
-from . import english_recipe, knitting, recipes, stories
+from . import english_drafts, english_recipe, knitting, recipes, stories
 from .trial import check_trial
 
 BASE_MODEL = 'amazon.nova-lite-v1:0'
@@ -126,14 +126,19 @@ def install_bedrock(app, connect, cloud, frame_bytes):
             raise HTTPException(502,reason+' Your local draft is unchanged.',
                                 headers={'X-AWS-Request-Id':request_id}) from exc
 
-    @app.post('/api/clips/{uid}/english-recipe')
-    def english(uid: str, data: recipes.Source, region: str, request: Request):
+    @app.post('/api/clips/{uid}/english-{editor}')
+    def english(uid: str, editor: Literal['recipe','pattern','story'], data: recipes.Source,
+                region: str, request: Request):
         authorize(request,region)
+        mode=TARGETS[editor][0]
         with connect() as db:
-            if not db.execute("SELECT 1 FROM clips WHERE id=? AND mode='Rasoi'",(uid,)).fetchone():
-                raise HTTPException(404,'Recipe recording not found.')
-        lines,times=english_recipe.prepare(data.text)
+            clip=db.execute("SELECT mode FROM clips WHERE id=?",(uid,)).fetchone()
+        if not clip or (mode and clip['mode']!=mode):
+            raise HTTPException(404,'Recording not found for this editor.')
         model = 'apac.amazon.nova-pro-v1:0' if region=='ap-south-1' else ROUTE['model']
+        if editor!='recipe':
+            return english_drafts.generate(guarded,model,editor,data.text)
+        lines,times=english_recipe.prepare(data.text)
         translated=guarded(lambda runtime: english_recipe.translate(runtime, model, lines))
         return guarded(lambda runtime: english_recipe.generate(
             runtime, model, data.text, lines, times, translated))

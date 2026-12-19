@@ -254,3 +254,63 @@ class BedrockTests(unittest.TestCase):
         self.assertEqual([i['step'] for i in draft['ingredients']],[0,1])
         self.assertIn('heavy-bottomed wok',draft['steps'][0]['text'])
         self.assertIsNone(draft['steps'][1]['start'])
+
+    def generate_draft(self,editor,mode,text,translated,result):
+        uid=self.client.post('/api/notes',data={'title':'Test','mode':mode,'text':text}).json()['id']
+        base='/api/clips/'+uid+'/'
+        url=base+'english-'+editor+'?region=ap-south-1'
+        self.assertEqual(self.client.post(url,json={'text':text}).status_code,403)
+        self.recipe_responses(translated,result)
+        response=self.client.post(url,headers=HEADERS,json={'text':text})
+        self.assertEqual(self.guard.call_count,2)
+        calls=self.runtime.converse.call_args_list
+        self.assertEqual([c.kwargs['toolConfig']['toolChoice']['tool']['name'] for c in calls],
+                         ['translate',editor])
+        for call in calls:
+            self.assertEqual(call.kwargs['modelId'],'apac.amazon.nova-pro-v1:0')
+        second=json.loads(calls[-1].kwargs['messages'][0]['content'][0]['text'])
+        self.assertEqual([row['words'] for row in second],translated)
+        return base+editor,response
+
+    def test_english_knitting_round_trip(self):
+        text='[0] छब्बीस फंदे डालें।\n[5] दो सीधे दो उल्टे छह बार।'
+        result={'cast_on':26,'edges':2,'yarn':'wool','rows':[
+            {'label':'Row 1','source':2,'stitches':'K2 P2','repeats':6,'start':999}]}
+        url,response=self.generate_draft('pattern','Bunaai',text,
+            ['Cast on 26 stitches including two edge stitches.','Knit two purl two six times.'],result)
+        draft=response.raise_for_status().json()
+        self.assertEqual(draft['rows'][0]['start'],5)
+        self.assertEqual(draft['text'],text)
+        self.assertEqual(self.client.put(url,json=draft).json()[0]['end'],26)
+        self.assertEqual(self.client.get(url).json()['draft'],draft)
+
+    def test_english_companion_story_sources(self):
+        text='[1] बर्फ गिरी।\n[5] चाय बनी।\n[8] तारे दिखे।'
+        result={'title':'Winter','page1':'Snow fell.','page2':'Tea was ready.',
+                'page3':'Stars came out.','quote':'invented','start':999}
+        url,response=self.generate_draft('story','Bunaai',text,
+            ['Snow fell.','Tea was ready.','Stars appeared.'],result)
+        draft=response.raise_for_status().json()
+        self.assertEqual([page['start'] for page in draft['pages']],[1,5,8])
+        self.assertEqual([page['scene'] for page in draft['pages']],['snow','tea','stars'])
+        self.assertEqual(draft['pages'][1]['quote'],'चाय बनी।')
+        self.client.put(url,json=draft).raise_for_status()
+        self.assertEqual(self.client.get(url).json()['draft'],draft)
+
+    def test_reject_incomplete_book(self):
+        url,response=self.generate_draft('story','Kahaani','One. Two. Three.',
+            ['One.','Two.','Three.'],{'title':'Numbers','page1':'One. Two. Three.'})
+        self.assertEqual(response.status_code,502)
+        self.assertIsNone(self.client.get(url).json()['draft'])
+
+    def test_pattern_wrong_mode_and_untranslated_source(self):
+        url,_,_=self.sample('Kahaani','story')
+        base=url.removesuffix('story')+'english-'
+        def make(editor):
+            return self.client.post(base+editor+'?region=ap-south-1',headers=HEADERS,
+                                    json={'text':'One. Two. Three.'})
+        self.assertEqual(make('pattern').status_code,404)
+        self.guard.assert_not_called()
+        self.recipe_responses(['एक','दो','तीन'],{})
+        self.assertEqual(make('story').status_code,502)
+        self.assertEqual(self.guard.call_count,1)

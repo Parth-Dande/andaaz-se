@@ -7,7 +7,7 @@ import {CookingPot, Play, X} from 'lucide-react'
 
 const usesAWS=value=>value==='auto'||value.includes('-')
 
-export function SpeechChoice({value,change,cloud,disabled}){
+export function SpeechChoice({value,change,cloud,disabled,product="recipe"}){
   return <label className="speechChoice">Spoken language
     <select value={value} disabled={disabled} onChange={e=>change(e.target.value)}>
       {cloud.enabled&&<>
@@ -18,8 +18,8 @@ export function SpeechChoice({value,change,cloud,disabled}){
       </>}
       <option value="en">English · Offline</option>
     </select>
-    <span>{usesAWS(value)?'Make recipe sends audio to Amazon Transcribe in '+cloud.region+
-      (cloud.bedrock?' and the transcript to Bedrock ('+cloud.bedrock.label+') for an English recipe.':'.')+
+    <span>{usesAWS(value)?'This sends audio to Amazon Transcribe in '+cloud.region+
+      (cloud.bedrock?' and the transcript to Bedrock ('+cloud.bedrock.label+') for an English '+product+' in two calls.':'.')+
       ' Charges may apply.':'Offline drafts require English. Audio stays on this device.'}</span>
   </label>
 }

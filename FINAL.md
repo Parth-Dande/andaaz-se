@@ -28,7 +28,7 @@ aws sts get-caller-identity
 scripts/start-trial.sh
 ```
 
-Open [the AWS-enabled app](http://127.0.0.1:8147). The launcher checks credit eligibility and may provision a private staging bucket. The Mumbai recipe path needs access to the APAC Nova Pro inference profile and its backing models. Optional reviews need Nova Lite. A successful conversion uses two of the 40 Bedrock attempts allowed per local database in 24 hours. Failed model attempts also count. The limits and credit checks cannot guarantee a zero bill.
+Open [the AWS-enabled app](http://127.0.0.1:8147). The launcher checks credit eligibility and may provision a private staging bucket. Mumbai generation for all three collections needs access to the APAC Nova Pro inference profile and its backing models. Optional reviews need Nova Lite. A successful conversion uses two of the 40 Bedrock attempts allowed per local database in 24 hours. Failed model attempts also count. The limits and credit checks cannot guarantee a zero bill.
 
 Choose **Recipe**, record or upload a clip, select **Hindi / Hinglish · AWS**, then press **Make recipe**. Recordings support up to 10 minutes and 50 MiB. Keep the app open during transcription and cloud cleanup. Typed notes skip audio processing. Review **Ingredients**, **Method** and **English script**. Save before refreshing. To correct a recognition error, open **Edit → Correct source words** and rebuild. Rebuilding replaces current edits and uses Bedrock again.
 
@@ -44,6 +44,12 @@ Choose **Recipe**, record or upload a clip, select **Hindi / Hinglish · AWS**, 
 | Story | `backend/stories.py` creates three pages with quotes and local SVG art or selected frames. Print or export a standalone book. Recipe and knitting entries offer companion books under **More options**. |
 | Optional review | **Suggest edits with Bedrock** uses Nova Lite for all collections. Review draft lines, optional stitch checks or one selected recipe frame before sharing. Apply or discard suggestions, then save separately. |
 
+## English knitting and storybook generation
+
+The studio offers **Create English pattern** and **Create English storybook** in AWS mode. The optional title labels the library item. `frontend/src/EnglishDraft.jsx` handles transcription, progress, generation and rebuilding. Existing drafts open locally. A companion book can be generated from a recipe or knitting entry.
+
+The guarded endpoints `/api/clips/{uid}/english-pattern` and `/api/clips/{uid}/english-story` share the recipe translator with specialized prompts. `backend/english_drafts.py` sends only the translated sections to the second pass. Patterns keep repeats separate from stitch notation. The local checker flags mismatches for review. Stories use the same three source passages as the offline editor. The model must supply three distinct page fields. Quotes, playback times and illustration selection are controlled locally. Verify names, stitch counts and source fidelity before sharing.
+
 ## Conversion fixes
 
 - The previous single call translated and formatted simultaneously. One response merged adjacent speech segments and returned a blank step. Schema validation rejected the entire draft. The editor now removes empty placeholders before validation and remaps ingredient links. An entirely empty method still fails.
@@ -53,9 +59,10 @@ Choose **Recipe**, record or upload a clip, select **Hindi / Hinglish · AWS**, 
 
 ## Verification
 
-- `scripts/check-offline.sh` passed 46 backend tests, 8 frontend tests and the production frontend build. AWS calls are mocked in the automated suite.
+- `scripts/check-offline.sh` passed 50 backend tests, 10 frontend tests and the production frontend build. AWS calls are mocked in the automated suite.
 - Regression coverage includes translation handoff, blank steps, ingredient links, merged segments, split kilograms, ambiguous spoons, fractions, invalid quantities and untranslated output.
 - A live Bedrock test via Mumbai reused a saved two-minute Hindi transcript. Nova Pro returned a five-step English recipe with two ghee additions, optional extra sugar in the method and a final two-minute roast. The test exercised the conversion endpoint without re-uploading audio or overwriting a user draft. Local wording cleanup and the merged-segment regression test followed that run.
+- Live Mumbai tests with synthetic Hindi notes generated a two-row scarf pattern and a three-page book. Both rows preserved 26 stitches. Source quotes and times survived saving and reopening. The frontend tests simulate audio upload and Transcribe for knitting and typed notes for stories. New live recordings were not uploaded for these checks.
 - Earlier [live service checks](docs/live-results.md) cover S3, Transcribe and optional Nova Lite review. These are separate from the Nova Pro conversion test.
 
 ## Remaining work

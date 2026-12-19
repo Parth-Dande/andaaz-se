@@ -37,11 +37,11 @@ scripts/start-trial.sh
 
 Open [http://127.0.0.1:8147](http://127.0.0.1:8147). The launcher checks credits and can create a private staging bucket. Usage can incur charges. Run one mode at a time when sharing the same library.
 
-**English recipes** — The Mumbai configuration uses two guarded calls to Amazon Nova Pro via APAC. The first translates the transcript. The second edits that English text into ingredients and a numbered method. Both calls count toward the local 40-call limit per rolling day. Original words remain available for editing. Playback links are omitted when translation changes the segment count. Other configured regions use Nova Lite.
+**English drafts** — The Mumbai configuration uses two guarded calls to Amazon Nova Pro via APAC. The first translates the transcript. The second edits that English text into a recipe, knitting pattern or three-page storybook. Both calls count toward the local 40-call limit per rolling day. Original words remain available for editing. Recipe and pattern playback links are omitted when translation changes the segment count. Story quotes and times come from the original passages. Other configured regions use Nova Lite.
 
 **Optional review** uses Nova Lite for all three collections. Choose **Suggest edits with Bedrock**, confirm processing, inspect the proposal and apply or discard it. Save separately. See [AWS setup and model access](docs/aws.md#optional-bedrock-review).
 
-**Verification** covered 46 backend tests, 8 frontend tests and a production build. A live Mumbai test converted a saved two-minute Hindi transcript into a five-step English recipe, including both ghee additions and the optional sugar in the method. The [handoff](FINAL.md#verification) distinguishes this test from [earlier AWS checks](docs/live-results.md).
+**Verification** covered 50 backend tests, 10 frontend tests and a production build. A live Mumbai test converted a saved two-minute Hindi transcript into a five-step English recipe, including both ghee additions and the optional sugar in the method. The [handoff](FINAL.md#verification) distinguishes this test from [earlier AWS checks](docs/live-results.md).
 
 ## Offline edition
 
@@ -62,7 +62,14 @@ Select **Type notes** for a new entry in any collection. Notes work without a re
 5. Choose **Edit → Correct source words** to fix a transcription error. **Rebuild from transcript** replaces current recipe edits and makes fresh model calls in AWS mode. A failed conversion leaves the recording available, so you can correct the text without recording again.
 6. Choose **Save recipe** before refreshing. The library displays the saved recipe title and supports title search once it has five entries. Print and standalone HTML include the English script.
 
-For **Knitting** and **Story**, provide a title and choose **Save & open**. Use **More options** on a recipe or knitting entry to create a companion book.
+## Create an English pattern or storybook
+
+Choose **Knitting** or **Story**. The library title is optional. Record, upload or use **Type notes**. In AWS mode, choose a spoken language for recordings. Typed notes skip transcription.
+
+- **Create English pattern** translates the lesson and organizes yarn, needles, gauge, cast-on, total edge stitches, row notation, repeats and finishing instructions. Check each row against the stitch arithmetic before selecting **Save pattern draft**.
+- **Create English storybook** translates three passages and writes an English title and three pages. Expand the page source to compare original words and timestamps. Select an illustration or a video frame, then choose **Save book**. **More options** on a recipe or knitting entry opens its companion book.
+
+Opening a saved pattern or book is local. Expand **Review or correct source words** to edit the transcript, regenerate in English or **Build locally**. Regeneration requires new calls. For fully offline work, start the offline launcher and choose **Save & open**.
 
 Record with permission. Recordings stop just before 10 minutes. Transcription accepts 1 second to 10 minutes, up to 50 MiB. Longer transcripts may need shortening to fit 12,000 characters or 200 recipe steps. The separate Bedrock review accepts up to 30 entries and 4,500 serialized characters. Deleting a library entry removes its local drafts.
 

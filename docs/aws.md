@@ -1,6 +1,6 @@
 # Optional AWS transcription and Bedrock review
 
-The library is local. In the guarded app, **Make recipe** on an AWS recording sends the audio track to Transcribe, then sends the transcript to Bedrock in the displayed processing area. Mumbai uses `apac.amazon.nova-pro-v1:0` for two calls, first translation and then recipe editing. Other configured routes use the Nova Lite profiles below. The default Hindi option uses hi-IN. Automatic detection uses Transcribe language identification. Bedrock translates to English, removes chatter and returns structured ingredients and cooking steps linked to timestamps when segment counts match. Review measurements before saving. The original transcript is kept separately. Making or rebuilding from text in the guarded editor also sends the text to Bedrock. Other collections still use **Transcribe audio** and separate optional review. Get consent before cloud processing.
+The library is local. In the guarded app, **Make recipe** on an AWS recording sends the audio track to Transcribe, then sends the transcript to Bedrock in the displayed processing area. Mumbai uses `apac.amazon.nova-pro-v1:0` for two calls, first translation and then recipe editing. Other configured routes use the Nova Lite profiles below. The default Hindi option uses hi-IN. Automatic detection uses Transcribe language identification. Bedrock translates to English, removes chatter and returns structured ingredients and cooking steps linked to timestamps when segment counts match. Review measurements before saving. The original transcript is kept separately. Making or rebuilding from text in the guarded editor also sends the text to Bedrock. Knitting and Story use the same translation and editing flow. Standalone transcription is available under **Transcription details**. Get consent before cloud processing.
 
 ## Account and spending
 
@@ -68,11 +68,15 @@ scripts/start-trial.sh
 
 The recipe clip should mention carrots and milk. The scarf clip should include a row number, knit and purl instructions, and a repeat count. Use three short sentences for the story. Test data is isolated in .data/live-check. If interrupted, run `ANDAAZ_DATA=.data/live-check scripts/start-trial.sh` to check pending jobs, finish cleanup and remove test entries before retrying. Start normally with the default library afterward.
 
-Open http://127.0.0.1:8147 and select **Make recipe** with an AWS language for recordings in Rasoi or **Transcribe audio** for other collections. The separate **Transcribe locally** button uses Whisper. The live command above exercises S3 and Transcribe with local editors.
+Open http://127.0.0.1:8147 and select **Make recipe** with an AWS language for recordings in Rasoi or **Create English pattern** or **Create English storybook** for other collections. The separate **Transcribe locally** button uses Whisper. The live command above exercises S3 and Transcribe with local editors.
 
 ## English recipe generation
 
 The fixed prompt in `backend/english_recipe.py` applies to each guarded conversion. It accepts up to 12,000 transcript characters and requests at most 3,500 output tokens. Source timestamps are restored from local line numbers. This uses the same credit and rolling attempt checks as optional review. If the output cannot be verified, edit or shorten the transcript and retry. Offline mode offers local extraction without translation.
+
+## English pattern and book generation
+
+Use the same profile permissions as recipe generation. Both stages allow up to 4,500 output tokens each. The first translates, and the second writes the English pattern or three pages. Scripts and prompts are in `backend/english_drafts.py`. The editor keeps quotes and timestamps local to the original source. Typed notes go directly to Bedrock. Reopening saved work does not trigger inference.
 
 ## Optional Bedrock review
 
@@ -86,7 +90,7 @@ Set `ANDAAZ_BEDROCK_REGION` when starting the server to select one route. For ex
 
 | Bedrock endpoint | Model or profile |
 | --- | --- |
-| ap-south-1 | apac.amazon.nova-pro-v1:0 for recipe generation, apac.amazon.nova-lite-v1:0 for optional review |
+| ap-south-1 | apac.amazon.nova-pro-v1:0 for all three generation flows, apac.amazon.nova-lite-v1:0 for optional review |
 | ap-southeast-1 | apac.amazon.nova-lite-v1:0 |
 | eu-central-1, eu-west-1 | eu.amazon.nova-lite-v1:0 |
 | ap-northeast-1, ap-southeast-2, us-east-1, us-west-2 | amazon.nova-lite-v1:0 (direct) |
@@ -99,7 +103,7 @@ aws bedrock get-foundation-model-availability --region "$region" --model-id amaz
 aws service-quotas get-service-quota --region "$region" --service-code bedrock --quota-code L-45E0AD92 --query 'Quota.[QuotaName,Value,Adjustable]'
 ```
 
-An AUTHORIZED result alone cannot verify runtime access. For Mumbai recipe generation, also check `amazon.nova-pro-v1:0`. Check the selected model’s request and daily token limits in AWS Service Quotas for the same endpoint. If a required quota is zero and cannot be adjusted, contact AWS Support before rerunning. Include the region, model, quota code and private request IDs. For pending verification, follow up in [AWS Support Center](https://console.aws.amazon.com/support/home#/case/history). The email address in the original verification error returned an unmonitored mailbox notice. Do not publish account details or request IDs. The live runner exits unsuccessfully if any model review fails, even if the local fallback saves correctly.
+An AUTHORIZED result alone cannot verify runtime access. For Mumbai generation, also check `amazon.nova-pro-v1:0`. Check the selected model’s request and daily token limits in AWS Service Quotas for the same endpoint. If a required quota is zero and cannot be adjusted, contact AWS Support before rerunning. Include the region, model, quota code and private request IDs. For pending verification, follow up in [AWS Support Center](https://console.aws.amazon.com/support/home#/case/history). The email address in the original verification error returned an unmonitored mailbox notice. Do not publish account details or request IDs. The live runner exits unsuccessfully if any model review fails, even if the local fallback saves correctly.
 
 ```sh
 .venv/bin/python -m backend.live_check --bedrock /path/recipe.wav /path/scarf.wav /path/story.wav

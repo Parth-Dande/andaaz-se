@@ -199,10 +199,10 @@ def singular(name):
     return name[:-2] if name.endswith('toes') else name.removesuffix('s')
 
 
-def translate(runtime, model, lines):
+def translate(runtime, model, lines, prompt=TRANSLATE):
     schema={'type':'object','required':['lines'],'properties':{
         'lines':{'type':'array','items':{'type':'string'}}}}
-    response=runtime.converse(modelId=model,system=[{'text':TRANSLATE}],
+    response=runtime.converse(modelId=model,system=[{'text':prompt}],
         messages=[{'role':'user','content':[{'text':json.dumps(lines,ensure_ascii=False)}]}],
         toolConfig={'tools':[{'toolSpec':{'name':'translate','description':'English segments in original order',
                     'inputSchema':{'json':schema}}}], 'toolChoice':{'tool':{'name':'translate'}}},

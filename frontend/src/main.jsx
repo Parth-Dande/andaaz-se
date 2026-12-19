@@ -41,6 +41,8 @@ function App(){
   const disabled=busy||recording
   const recipe=mode==='Rasoi'
   const choice=cloud.enabled?speechChoice:'en'
+  const product=recipe?'recipe':mode==='Bunaai'?'pattern':'storybook'
+  const english=!!cloud.bedrock && (writing || choice!=='en')
   async function refresh(){setClips((await request('clips')).filter(c=>c.mime!=='text/plain'))}
   useEffect(()=>{
     request('cloud').then(setCloud).catch(()=>report('Cloud settings unavailable.'))
@@ -54,7 +56,7 @@ function App(){
   },[file])
   useEffect(()=>{
     if(launch){
-      const el=document.getElementById(launch)
+      const el=document.getElementById(launch.id)
       const action=el?.querySelector('.launch')
       if(action?.dataset.voice==='true') action.scrollIntoView?.({block:'center'})
       action?.click()
@@ -74,7 +76,7 @@ function App(){
         if(!writing && (!file || !file.size || file.size>52428800)) throw Error('Choose a non-empty recording up to 50 MB.')
         const body=new FormData(form)
         body.set('mode',mode)
-        if(recipe && !body.get('title')?.trim()) body.set('title','Recipe · '+new Date().toLocaleString())
+        if(!body.get('title')?.trim()) body.set('title',kinds.find(k=>k[0]===mode)[1]+' · '+new Date().toLocaleString())
         if(writing) body.set('text',notes)
         else body.set('file',file)
         result=await request(writing?'notes':'clips',{method:'POST',body})
@@ -84,7 +86,7 @@ function App(){
       }
       await refresh()
       if(id)search('')
-      if(result){search('');setLaunch(result.id)}
+      if(result){search('');setLaunch({id:result.id,english,choice})}
     }catch(e){report(e.message)}finally{setBusy(false)}
   }
   const matches=c=>(c.title+' '+(c.recipe_title||'')+' '+c.mode).toLowerCase().includes(query.toLowerCase().trim())
@@ -99,8 +101,8 @@ function App(){
               <Icon size={18}/>{label}
             </button>)}</div>
           <h1>{recipe?'Make a recipe':mode==='Bunaai'?'Create a pattern':'Tell a story'}</h1>
-          <p>{recipe&&cloud.bedrock?'Speak naturally. Get a clear recipe in English.':'Record, upload a file or write your notes.'}</p>
-          {!recipe&&<input name="title" aria-label="Title" required maxLength={80} placeholder="Title"/>}
+          <p>{cloud.bedrock?'Speak naturally. Get an English '+product+'.':'Record, upload a file or write your notes.'}</p>
+          {!recipe&&<input name="title" aria-label="Title" maxLength={80} placeholder="Title (optional)"/>}
           {writing?<textarea aria-label="Your notes" required maxLength={12000} value={notes} onChange={e=>setNotes(e.target.value)} rows="6" placeholder="Type or paste your notes"/>:<>
             <input type="file" hidden ref={input} accept=".wav,.m4a,.mp3,.mp4,.webm" onChange={e=>{if(e.target.files[0])setFile(e.target.files[0]);e.target.value=''}}/>
             {preview&&!recording&&React.createElement(file?.type.startsWith('video')?'video':'audio',{src:preview,controls:true,className:'preview'})}
@@ -115,10 +117,10 @@ function App(){
             </button>}
             {!writing&&<button type="button" disabled={busy} onClick={()=>write(true)}>Type notes</button>}
           </div>}
-          {recipe&&file&&!writing&&!recording&&<SpeechChoice value={choice} change={setSpeechChoice} cloud={cloud} disabled={disabled}/>}
-          {writing&&recipe&&cloud.bedrock&&<span>Make recipe sends notes to Bedrock ({cloud.bedrock.label}). Charges may apply.</span>}
+          {(recipe||cloud.bedrock)&&file&&!writing&&!recording&&<SpeechChoice product={product} value={choice} change={setSpeechChoice} cloud={cloud} disabled={disabled}/>}
+          {writing&&cloud.bedrock&&<span>Bedrock ({cloud.bedrock.label}) translates your notes and creates an English {product} in two calls. Charges may apply.</span>}
           {error && <p role="alert">{error}</p>}
-          {(writing||file)&&<button className="save" disabled={disabled||(writing?!notes.trim():!file)}>{busy?'Updating…':recipe?'Make recipe':'Save & open'} <ArrowRight size={18}/></button>}
+          {(writing||file)&&<button className="save" disabled={disabled||(writing?!notes.trim():!file)}>{busy?'Updating…':recipe?'Make recipe':english?'Create English '+product:'Save & open'} <ArrowRight size={18}/></button>}
         </form>
         {clips.length>0 && <article>
           <h2>Library <small>{clips.length}</small></h2>
@@ -130,11 +132,11 @@ function App(){
             <div className="savedList">{[['recipe_saved','Recipe'],['pattern_saved','Pattern'],['book_saved','Book']].map(([field,label])=>
               c[field]?<small key={field}><Check size={14}/>{label} saved</small>:null)}</div>
             {c.bytes>0 && React.createElement(c.mime.startsWith('video')?'video':'audio',{controls:true,preload:'metadata',src:'/api/clips/'+c.id})}
-            {c.bytes>0 && (cloud.enabled||c.state) && c.mode!=='Rasoi' && <Transcript clip={c} cloud={cloud} refresh={refresh}/>}
+            {c.bytes>0 && (cloud.enabled||c.state) && c.mode!=='Rasoi' && <details><summary>Transcription details</summary><Transcript clip={c} cloud={cloud} refresh={refresh}/></details>}
             {c.mode==='Rasoi' && <Recipe clip={c} cloud={cloud} initialChoice={choice} bedrock={cloud.bedrock} onSaved={onSaved}/>}
-            {c.mode==='Bunaai' && <Pattern clip={c} bedrock={cloud.bedrock} onSaved={onSaved}/>}
-            {c.mode==='Kahaani'||c.book_saved?<Story clip={c} bedrock={cloud.bedrock} onSaved={onSaved}/>:
-              <details className="extra"><summary>More options</summary><Story clip={c} bedrock={cloud.bedrock} onSaved={onSaved}/></details>}
+            {c.mode==='Bunaai' && <Pattern autoCreate={launch?.id===c.id&&launch.english} choice={launch?.choice||choice} clip={c} bedrock={cloud.bedrock} onSaved={onSaved}/>}
+            {c.mode==='Kahaani'||c.book_saved?<Story autoCreate={c.mode==="Kahaani"&&launch?.id===c.id&&launch.english} choice={launch?.choice||choice} clip={c} bedrock={cloud.bedrock} onSaved={onSaved}/>:
+              <details className="extra"><summary>More options</summary><Story autoCreate={c.mode==="Kahaani"&&launch?.id===c.id&&launch.english} choice={launch?.choice||choice} clip={c} bedrock={cloud.bedrock} onSaved={onSaved}/></details>}
           </div>)}
         </article>}
       </div>
