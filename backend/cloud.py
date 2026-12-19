@@ -38,14 +38,22 @@ def audio(path):
 
 def parse_result(data):
     result = data['results']
-    words = [{'text': item['alternatives'][0]['content'],
-              'start': float(item['start_time']), 'end': float(item['end_time'])}
-             for item in result['items'] if item['type'] == 'pronunciation']
+    words = []
+    for item in result['items']:
+        if not item.get('alternatives'):
+            continue
+        token = item['alternatives'][0]['content']
+        if item['type'] == 'punctuation' and words:
+            words[-1]['text'] += token
+        elif item['type'] == 'pronunciation':
+            words.append({'text': token, 'start': float(item['start_time']),
+                          'end': float(item['end_time'])})
     return {'text': result['transcripts'][0]['transcript'], 'words': words}
 
 
 class Cloud:
-    def __init__(self, bucket):
+    def __init__(self, bucket, trial=False):
+        self.trial = trial
         self.bucket = bucket
 
     @cached_property
@@ -65,6 +73,12 @@ class Cloud:
         return self.session.client('sts').get_caller_identity()['Account']
 
     def preflight(self):
+        if self.trial:
+            from .trial import check_trial
+            try:
+                check_trial(self.session, display=False)
+            except RuntimeError as exc:
+                raise HTTPException(409, str(exc)) from exc
         opts = dict(Bucket=self.bucket, ExpectedBucketOwner=self.owner)
         settings = self.s3.get_public_access_block(**opts)['PublicAccessBlockConfiguration']
         if settings != BLOCK or self.s3.get_bucket_versioning(**opts).get('Status'):
@@ -87,7 +101,7 @@ class Cloud:
         except ClientError as exc:
             err = exc.response['Error']
             if err['Code'] in ('BadRequestException', 'NotFoundException') and any(
-                    word in err['Message'].lower() for word in ('not found', "couldn't be found", 'does not exist')):
+                    word in err['Message'].lower() for word in ('not found', "couldn't be found", 'does not exist', 'could not be found', 'not be found', 'not exist', "doesn't exist")):
                 return 'MISSING'
             raise
 
@@ -112,13 +126,13 @@ def provision():
     s3 = boto3.client('s3', region_name=REGION)
     args = {} if REGION == 'us-east-1' else {'CreateBucketConfiguration': {'LocationConstraint': REGION}}
     s3.create_bucket(Bucket=bucket, ObjectOwnership='BucketOwnerEnforced', **args)
-    print('Created bucket:', bucket)
+    print('Private staging bucket created.')
     s3.put_public_access_block(Bucket=bucket, PublicAccessBlockConfiguration=BLOCK)
     s3.put_bucket_lifecycle_configuration(Bucket=bucket, LifecycleConfiguration={'Rules': [
         {'ID': 'expire-staging', 'Status': 'Enabled', 'Filter': {'Prefix': 'jobs/'},
          'Expiration': {'Days': 1}}]})
-    print('export ANDAAZ_BUCKET=' + bucket)
+    return bucket
 
 
 if __name__ == '__main__':
-    provision()
+    print('export ANDAAZ_BUCKET=' + provision())

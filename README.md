@@ -4,6 +4,10 @@ A family archive for winter recipes, knitting lessons and stories. Built for Win
 
 **Phase 3 • Offline Rasoi** turns a recording into an editable recipe. Upload a Rasoi clip, choose **Open recipe**, then transcribe locally or paste instructions. Review measurements, cooking cues and source frames before saving. **Phase 4 • Offline Bunaai** turns spoken knitting lessons into editable rows with stitch-count checks. **Phase 5 • Offline Kahaani** turns a family memory into a three-page illustrated storybook. [AWS transcription](docs/aws.md) is optional and disabled unless configured.
 
+## Trial-backed AWS testing
+
+Use [the trial workflow](docs/aws.md#trial-workflow) for a credit check, private staging and a repeatable test through all three editors. Run `scripts/start-trial.sh` for the guarded AWS app on port 8147. Local mode remains available separately.
+
 ## Offline edition
 
 After the initial dependency installation below, launch with `scripts/start-offline.sh`. The launcher rebuilds the frontend, binds only to localhost and disables AWS transcription. [Watch the 55-second illustrated preview](frontend/public/preview.mp4) or play it from the family library. It illustrates sample outputs with silent captions.

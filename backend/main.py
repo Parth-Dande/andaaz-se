@@ -108,7 +108,7 @@ def create_app(folder, cloud=None):
             raise HTTPException(404)
         return FileResponse(folder / uid, media_type=row['mime'])
 
-    install(app, connect, folder, cloud or Cloud(os.getenv('ANDAAZ_BUCKET')))
+    install(app, connect, folder, cloud or Cloud(os.getenv('ANDAAZ_BUCKET'), trial=os.getenv('ANDAAZ_TRIAL')=='1'))
     install_recipes(app, connect, folder)
     install_knitting(app, connect, folder)
     install_stories(app, connect, folder)

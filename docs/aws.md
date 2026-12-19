@@ -41,3 +41,31 @@ The provisioning identity needs S3 CreateBucket, PutBucketPublicAccessBlock and 
 3. Keep the page open while it polls. After a timeout or reload, click **Check status**. The transcript is saved in local SQLite before removing both objects and the AWS job. Choose **Jump to a word** to seek to the source audio.
 4. Check the bucket and Transcribe console for leftovers. If cleanup failed, restore access to the original bucket and retry status. Active jobs must finish before deletion. The bucket lifecycle rule schedules staging objects for expiration after one day, so finish syncing promptly. Closing the app stops polling and delays cleanup. The rule does not remove job metadata.
 5. After all jobs are synced and the dedicated bucket is empty, remove the bucket in the S3 console if finished. Unset ANDAAZ_BUCKET and restart to return to local mode. Delete a library entry to remove its local media and transcript.
+
+## Trial workflow
+
+Use the guarded launcher for a Free account. The manual environment variable instructions above are a separate path without the trial guard. The guarded launcher checks caller identity and the Free Tier plan before setup and again before every new upload. It stops on an inactive, expired, unverifiable or paid plan, or a balance below the app's USD 1 reserve. The reserve is a precaution, not an AWS spending limit. No account upgrade is performed. AWS controls which services your plan allows.
+
+Run from the repository root after installing dependencies. Set PYTHON to the virtual environment's Python executable if needed.
+
+```sh
+export AWS_PROFILE=andaaz-se AWS_REGION=ap-south-1
+aws login --profile "$AWS_PROFILE" --region "$AWS_REGION"
+.venv/bin/python -m backend.trial
+.venv/bin/python -m backend.trial --setup
+```
+
+The first Python command is read-only. Setup reuses a dedicated bucket recorded under the ignored .data/aws-local.json file. It requires the provisioning and runtime permissions above, plus freetier:GetAccountPlanState. Keep the configuration local. For the verification step allow s3:ListBucket on this dedicated bucket so HEAD on a deleted object can return 404.
+
+### Live end-to-end test
+
+Use only synthetic, English-language clips of 1–15 seconds each. The command sends audio to AWS. It requests one transcription per clip, polls for up to four minutes each, imports timestamps and checks that both staged objects and the transcription job are gone. It then builds, saves, reloads and removes each test draft. It leaves the private bucket available for app use. Keep test files outside Git.
+
+```sh
+.venv/bin/python -m backend.live_check /path/recipe.wav /path/scarf.wav /path/story.wav
+scripts/start-trial.sh
+```
+
+The recipe clip should mention carrots and milk. The scarf clip should include a row number, knit and purl instructions, and a repeat count. Use three short sentences for the story. Test data is isolated in .data/live-check. If interrupted, run `ANDAAZ_DATA=.data/live-check scripts/start-trial.sh` to check pending jobs, finish cleanup and remove test entries before retrying. Start normally with the default library afterward.
+
+Open http://127.0.0.1:8147 and select **Transcribe audio** on a recording to request AWS processing. The separate **Transcribe locally** button uses Whisper. The interface does not send a recording to AWS just because it was saved. The test covers S3 and Transcribe with local editors. There is no Bedrock inference in this path.
