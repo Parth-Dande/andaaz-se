@@ -1,5 +1,8 @@
 """Single-user, loopback-only recording library."""
+import json
 import os
+from .cloud import Cloud
+from .jobs import install
 import sqlite3
 from pathlib import Path
 from uuid import uuid4
@@ -25,7 +28,7 @@ def media_type(header):
     raise HTTPException(415, 'Choose a WAV, MP3, MP4, M4A or WebM file.')
 
 
-def create_app(folder):
+def create_app(folder, cloud=None):
     app = FastAPI(title="Andaaz Se")
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -53,7 +56,10 @@ def create_app(folder):
     @app.get('/api/clips')
     def library():
         with connect() as db:
-            return [dict(row) for row in db.execute('SELECT * FROM clips ORDER BY rowid DESC')]
+            rows = db.execute('''SELECT clips.*, jobs.language, jobs.state, jobs.result
+                FROM clips LEFT JOIN jobs ON jobs.clip=clips.id ORDER BY clips.rowid DESC''')
+            return [dict(row, result=json.loads(row['result']) if row['result'] else None)
+                    for row in rows]
 
     @app.post('/api/clips', status_code=201)
     def upload(title: str = Form(...), mode: str = Form(...), file: UploadFile = File(...)):
@@ -86,12 +92,7 @@ def create_app(folder):
             raise HTTPException(404)
         return FileResponse(folder / uid, media_type=row['mime'])
 
-    @app.delete('/api/clips/{uid}', status_code=204)
-    def delete(uid: str):
-        with connect() as db:
-            if not db.execute('DELETE FROM clips WHERE id=?', (uid,)).rowcount:
-                raise HTTPException(404)
-            (folder / uid).unlink(missing_ok=True)
+    install(app, connect, folder, cloud or Cloud(os.getenv('ANDAAZ_BUCKET')))
 
     dist = ROOT / 'frontend/dist'
     if dist.exists():

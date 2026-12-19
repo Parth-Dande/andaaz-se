@@ -1,3 +1,4 @@
+import {Transcript} from './Transcript'
 import React, {useState, useEffect, useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {CookingPot, Spool, BookOpen, Upload, Trash2, AudioLines, LockKeyhole, ArrowRight, Library} from 'lucide-react'
@@ -17,6 +18,8 @@ async function request(path='',options) {
   return res.status===204 ? null : res.json()
 }
 function App(){
+  const [cloud,setCloud]=useState({enabled:false})
+  useEffect(()=>{fetch('/api/cloud').then(r=>r.json()).then(setCloud).catch(()=>report('Cloud settings unavailable.'))},[])
   const [mode,choose]=useState('Rasoi')
   const [clips,setClips]=useState([])
   const [file,setFile]=useState(null)
@@ -46,7 +49,7 @@ function App(){
     } catch(e){report(e.message)} finally {setBusy(false)}
   }
   return <>
-    <header><strong><AudioLines/> Andaaz <i>Se</i></strong><small><LockKeyhole size={15}/> Local storage</small></header>
+    <header><strong><AudioLines/> Andaaz <i>Se</i></strong><small><LockKeyhole size={15}/> {cloud.enabled?'Local library · AWS enabled':'Local storage'}</small></header>
     <main>
       <section><b>THE FAMILY ARCHIVE</b>
       <h1>Keep their <i>voice.</i></h1>
@@ -75,6 +78,7 @@ function App(){
             <button aria-label={'Delete '+c.title} disabled={busy} onClick={e=>change(e,c.id)}><Trash2 size={18}/></button>
             <b>{c.mode}</b><h3>{c.title}</h3>
             {React.createElement(c.mime.startsWith('video')?'video':'audio',{controls:true,preload:'metadata',src:'/api/clips/'+c.id})}
+            <Transcript clip={c} cloud={cloud} refresh={refresh}/>
           </div>)}
         </article>
       </div>

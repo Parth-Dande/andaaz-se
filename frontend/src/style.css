@@ -32,3 +32,9 @@ h3{font-size:22px;margin:14px 0;overflow-wrap:anywhere}
 audio,video{width:100%;max-height:300px}
 [role=alert]{color:#923735;margin:10px 0}
 @media(max-width:760px){.columns{grid-template-columns:1fr}form,article{padding:18px}.tabs button{padding:12px 3px}strong{font-size:22px}main{margin:26px auto}.empty{margin:55px auto}}
+.transcript{margin-top:14px}
+.transcript p{margin:10px 0;overflow-wrap:anywhere}
+.clip .transcript button,.transcript select{float:none;padding:9px;margin:8px 5px 0 0;font-size:14px;border-radius:9px}
+.transcript select{background:white;color:inherit;border:1px solid #ddd3c4}
+.transcript details{max-height:210px;overflow:auto}
+.transcript summary{cursor:pointer;color:#923735}
