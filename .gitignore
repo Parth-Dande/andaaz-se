@@ -1,0 +1,13 @@
+.venv/
+.env*
+!.env.example
+.aws/
+*.pem
+*.key
+__pycache__/
+.DS_Store
+node_modules/
+dist/
+.data/
+*.sqlite*
+*.log

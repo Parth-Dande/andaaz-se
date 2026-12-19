@@ -1,0 +1,102 @@
+"""Single-user, loopback-only recording library."""
+import os
+import sqlite3
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+ROOT = Path(__file__).resolve().parents[1]
+LIMIT = 50 * 1024 * 1024
+
+
+def media_type(header):
+    if header.startswith(b'RIFF') and header[8:12] == b'WAVE':
+        return 'audio/wav'
+    if header.startswith(b'ID3') or (len(header) >= 2 and header[0] == 255 and header[1] & 224 == 224):
+        return 'audio/mpeg'
+    if header.startswith(b'\x1aE\xdf\xa3') and b'webm' in header:
+        return 'video/webm'
+    if header[4:8] == b'ftyp':
+        return 'audio/mp4' if header[8:11] == b'M4A' else 'video/mp4'
+    raise HTTPException(415, 'Choose a WAV, MP3, MP4, M4A or WebM file.')
+
+
+def create_app(folder):
+    app = FastAPI(title="Andaaz Se")
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+    def connect():
+        db = sqlite3.connect(folder / 'library.sqlite')
+        db.row_factory = sqlite3.Row
+        return db
+
+    with connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS clips(
+            id TEXT PRIMARY KEY, title TEXT, mode TEXT, mime TEXT,
+            bytes INTEGER, created TEXT DEFAULT CURRENT_TIMESTAMP)""")
+
+    @app.middleware('http')
+    async def protect(request, call_next):
+        if request.headers.get('sec-fetch-site') == 'cross-site':
+            return Response(status_code=403)
+        response = await call_next(request)
+        if request.url.path.startswith('/api/'):
+            response.headers['Cache-Control'] = 'no-store'
+            response.headers['X-Content-Type-Options'] = 'nosniff'
+        return response
+
+    @app.get('/api/clips')
+    def library():
+        with connect() as db:
+            return [dict(row) for row in db.execute('SELECT * FROM clips ORDER BY rowid DESC')]
+
+    @app.post('/api/clips', status_code=201)
+    def upload(title: str = Form(...), mode: str = Form(...), file: UploadFile = File(...)):
+        title = title.strip()
+        if not 1 <= len(title) <= 80 or mode not in ('Rasoi', 'Bunaai', 'Kahaani'):
+            raise HTTPException(400, 'Provide a title and a valid collection.')
+        if not file.size or file.size > LIMIT:
+            raise HTTPException(413, 'Choose a non-empty recording up to 50 MB.')
+        mime = media_type(file.file.read(128))
+        file.file.seek(0)
+        uid = uuid4().hex
+        target = folder / uid
+        try:
+            with target.open('xb') as out:
+                while chunk := file.file.read(1024 * 1024):
+                    out.write(chunk)
+            with connect() as db:
+                db.execute('INSERT INTO clips(id,title,mode,mime,bytes) VALUES(?,?,?,?,?)',
+                           (uid, title, mode, mime, file.size))
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+        return {'id': uid}
+
+    @app.get('/api/clips/{uid}')
+    def playback(uid: str):
+        with connect() as db:
+            row = db.execute('SELECT mime FROM clips WHERE id=?', (uid,)).fetchone()
+        if not row or not (folder / uid).is_file():
+            raise HTTPException(404)
+        return FileResponse(folder / uid, media_type=row['mime'])
+
+    @app.delete('/api/clips/{uid}', status_code=204)
+    def delete(uid: str):
+        with connect() as db:
+            if not db.execute('DELETE FROM clips WHERE id=?', (uid,)).rowcount:
+                raise HTTPException(404)
+            (folder / uid).unlink(missing_ok=True)
+
+    dist = ROOT / 'frontend/dist'
+    if dist.exists():
+        app.mount('/', StaticFiles(directory=dist, html=True))
+    return app
+
+
+app = create_app(Path(os.getenv('ANDAAZ_DATA', ROOT / '.data')))
