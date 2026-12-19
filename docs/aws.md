@@ -69,3 +69,23 @@ scripts/start-trial.sh
 The recipe clip should mention carrots and milk. The scarf clip should include a row number, knit and purl instructions, and a repeat count. Use three short sentences for the story. Test data is isolated in .data/live-check. If interrupted, run `ANDAAZ_DATA=.data/live-check scripts/start-trial.sh` to check pending jobs, finish cleanup and remove test entries before retrying. Start normally with the default library afterward.
 
 Open http://127.0.0.1:8147 and select **Transcribe audio** on a recording to request AWS processing. The separate **Transcribe locally** button uses Whisper. The interface does not send a recording to AWS just because it was saved. The test covers S3 and Transcribe with local editors. There is no Bedrock inference in this path.
+
+## Optional Bedrock review
+
+Launch with `scripts/start-trial.sh`. Create a draft and choose **Suggest edits with Bedrock**. The app asks before sending draft lines to Amazon Nova Lite via the APAC cross-region inference profile `apac.amazon.nova-lite-v1:0` from Mumbai. A pattern also includes the local stitch checks. For recipe videos only, selecting the frame checkbox sends one JPEG of the current moment. Review all content and get consent first. Saving or opening an editor alone does not request inference.
+
+The model suggests instructions, stitch notation or page captions. Inspect and apply or discard the changes, then save separately. Source transcript, quotes, timestamps and measurement fields stay local to the editor and are not replaced by the model. Instruction text may itself contain names or quantities. Check model output against the source. No Bedrock image generation is included.
+
+The existing payment guard additionally checks both Amazon Bedrock and AmazonBedrockFoundationModels on paid-plan promotions. There are at most 40 attempts per rolling day per local database, including failed inference attempts. Each request is limited to 30 lines, 4,500 serialized text characters, one optional image and 1,000 output tokens. This does not cap the AWS bill.
+
+Use a scoped principal with bedrock:InvokeModel access to the inference profile and the permitted backing models. Account-level access is also required. To check status with the chosen profile, run:
+
+```sh
+aws bedrock get-foundation-model-availability --region ap-south-1 --model-id amazon.nova-lite-v1:0
+```
+
+If the account returns NOT_AUTHORIZED, investigate with AWS Support before retrying. Do not publish account details or request IDs. The live runner exits unsuccessfully if any model review fails, even if the local fallback saves correctly.
+
+```sh
+.venv/bin/python -m backend.live_check --bedrock /path/recipe.wav /path/scarf.wav /path/story.wav
+```

@@ -1,3 +1,4 @@
+import Bedrock from './Bedrock'
 import React, {useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
 import {BookOpen, X, Printer, Play} from 'lucide-react'
@@ -17,7 +18,7 @@ function Sheet({book,index,base}){
   </section>
 }
 
-export default function Story({clip,onSaved}){
+export default function Story({clip,onSaved,bedrock}){
   const dialog=useRef()
   const player=useRef()
   const printRoot=useRef()
@@ -126,6 +127,7 @@ export default function Story({clip,onSaved}){
             </div>
             <label>Page {index+1} text<textarea dir="auto" rows={4} maxLength={4000} value={page.body} onChange={e=>patch({body:e.target.value})}/></label>
             <label className="retelling"><input type="checkbox" checked={page.fictional} onChange={e=>patch({fictional:e.target.checked})}/> Mark this page as a fictional retelling</label>
+            {bedrock && <Bedrock editor="story" clip={clip} player={player} draft={book} apply={update} disabled={busy||book.text!==text}/>}
             {changed && <span>Rebuild the book to apply transcript changes.</span>}
             <div className="tools"><button disabled={incomplete} className="cook" onClick={()=>run(async()=>{
               await api('','PUT',book);setStatus('Book saved locally');onSaved()

@@ -32,7 +32,7 @@ def install(app, connect, folder, cloud):
 
     @app.get('/api/cloud')
     def config():
-        return {'enabled': bool(cloud.bucket), 'region': REGION}
+        return {'enabled': bool(cloud.bucket), 'region': REGION, 'bedrock': bool(cloud.bucket and cloud.trial)}
 
     @app.post('/api/clips/{uid}/transcribe')
     def transcribe(uid: str, request: Request, language: str = Form(...)):

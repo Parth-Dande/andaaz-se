@@ -3,6 +3,7 @@ import json
 from contextlib import contextmanager
 import os
 from .cloud import Cloud
+from .bedrock import install_bedrock
 from .jobs import install
 from .knitting import install_knitting
 from .stories import install_stories
@@ -108,8 +109,10 @@ def create_app(folder, cloud=None):
             raise HTTPException(404)
         return FileResponse(folder / uid, media_type=row['mime'])
 
-    install(app, connect, folder, cloud or Cloud(os.getenv('ANDAAZ_BUCKET'), trial=os.getenv('ANDAAZ_TRIAL')=='1'))
-    install_recipes(app, connect, folder)
+    cloud = cloud or Cloud(os.getenv('ANDAAZ_BUCKET'), trial=os.getenv('ANDAAZ_TRIAL')=='1')
+    install(app, connect, folder, cloud)
+    frame = install_recipes(app, connect, folder)
+    install_bedrock(app, connect, cloud, frame)
     install_knitting(app, connect, folder)
     install_stories(app, connect, folder)
     install_samples(app, connect)

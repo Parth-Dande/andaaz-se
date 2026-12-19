@@ -28,3 +28,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .clip>.rasoi>.launch{margin-top:10px}
 @media(max-width:950px){.winter>div{padding:20px}.winter>svg{height:auto}.winter{grid-template-columns:1fr 1fr}.winter p{font-size:14px}.examples button{font-size:12px}}
 @media(max-width:760px){.winter{grid-template-columns:1fr;margin-bottom:16px}.winter>svg{max-height:135px;width:100%;background:#183f3d}.winter>div{padding:24px 22px 16px}.winter h1{font-size:42px}header small{font-size:12px}main{margin-top:15px}.columns{gap:16px}.examples button{font-size:13px}.recipeHead{flex-wrap:wrap}}
+.awsReview{margin:14px 0;padding:14px;border-radius:12px;background:#edf4f0;overflow-wrap:anywhere}
+.awsReview b,.awsReview label{display:block;margin-bottom:8px;color:#214d44}
+.awsReview input[type=checkbox]{width:auto}
+.awsReview p{margin:8px 0}
+.awsReview li{margin:6px 0}

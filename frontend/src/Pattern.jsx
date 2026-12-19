@@ -1,3 +1,4 @@
+import Bedrock from './Bedrock'
 import Guide from './Guide'
 import React, {useEffect, useRef, useState} from 'react'
 import {Spool, X, Play} from 'lucide-react'
@@ -11,7 +12,7 @@ Leave one edge stitch on each side.
 Bind off loosely.`
 const number = value => value === '' ? null : Number(value)
 
-export default function Pattern({clip,onSaved}){
+export default function Pattern({clip,onSaved,bedrock}){
   const dialog=useRef()
   const player=useRef()
   const [text,setText]=useState('')
@@ -138,6 +139,7 @@ export default function Pattern({clip,onSaved}){
             <div className="finish">{field('finish','Finishing instructions')}</div>
             <Guide clip={clip} draft={pattern} checks={checks} player={player} disabled={pattern.text!==text||checks.length!==pattern.rows.length}/>
             {warning && <span role="alert">{warning}</span>}
+            {bedrock && <Bedrock editor="pattern" clip={clip} player={player} draft={pattern} apply={edit} disabled={busy||pattern.text!==text}/>}
             {pattern.text!==text && <span>Rebuild to use your edited transcript.</span>}
             <button className="cook" disabled={pattern.text!==text} onClick={()=>run(async()=>{
               setChecks(await api('','PUT',pattern))

@@ -14,11 +14,13 @@ from .cloud import Cloud, REGION, provision
 CONFIG = Path(__file__).resolve().parents[1] / '.data/aws-local.json'
 
 
-def eligible_promotions(session, owner, now):
+def eligible_promotions(session, owner, now, bedrock=False):
     """Only count active USD promotions explicitly covering both services."""
     records = session.client('billing', region_name='us-east-1').get_credits(
         accountId=owner, startDate=now.replace(day=1, hour=0, minute=0, second=0, microsecond=0))
     required = {'Amazon Simple Storage Service', 'Amazon Transcribe'}
+    if bedrock:
+        required.update({'Amazon Bedrock','AmazonBedrockFoundationModels'})
     available = Decimal(0)
     for item in records.get('credits', []):
         amount = item.get('remainingAmount', {})
@@ -30,7 +32,7 @@ def eligible_promotions(session, owner, now):
     return available
 
 
-def check_trial(session, display=True):
+def check_trial(session, display=True, bedrock=False):
     owner = session.client('sts', region_name=REGION).get_caller_identity()['Account']
     plan = session.client('freetier', region_name='us-east-1').get_account_plan_state()
     if plan.get('accountId') != owner:
@@ -45,8 +47,8 @@ def check_trial(session, display=True):
     if plan.get('accountPlanStatus') != 'ACTIVE' or funds.get('unit') != 'USD' or balance < 1:
         raise RuntimeError('Active account with USD 1 reserve not verified.')
     if plan.get('accountPlanType') == 'PAID':
-        if eligible_promotions(session, owner, now) < 1:
-            raise RuntimeError('Insufficient verified S3 and Transcribe promotional credits.')
+        if eligible_promotions(session, owner, now, bedrock) < 1:
+            raise RuntimeError('Insufficient verified promotional credits for the requested services.')
     elif plan.get('accountPlanType') != 'FREE' or not expires or expires <= now:
         raise RuntimeError('Active Free plan or eligible promotions not verified.')
     return owner

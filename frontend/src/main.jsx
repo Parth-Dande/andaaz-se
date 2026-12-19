@@ -141,9 +141,9 @@ function App(){
               c[field]?<small key={field}><Check size={14}/>{label} saved</small>:null)}</div>
             {c.bytes>0 && React.createElement(c.mime.startsWith('video')?'video':'audio',{controls:true,preload:'metadata',src:'/api/clips/'+c.id})}
             {c.bytes>0 && (cloud.enabled||c.state) && <Transcript clip={c} cloud={cloud} refresh={refresh}/>}
-            {c.mode==='Rasoi' && <Recipe clip={c} onSaved={onSaved}/>}
-            {c.mode==='Bunaai' && <Pattern clip={c} onSaved={onSaved}/>}
-            <Story clip={c} onSaved={onSaved}/>
+            {c.mode==='Rasoi' && <Recipe clip={c} bedrock={cloud.bedrock} onSaved={onSaved}/>}
+            {c.mode==='Bunaai' && <Pattern clip={c} bedrock={cloud.bedrock} onSaved={onSaved}/>}
+            <Story clip={c} bedrock={cloud.bedrock} onSaved={onSaved}/>
           </div>)}
         </article>
       </div>

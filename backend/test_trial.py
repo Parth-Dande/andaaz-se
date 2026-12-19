@@ -84,6 +84,11 @@ class TrialTests(unittest.TestCase):
                       applicableProductNames=['Amazon Simple Storage Service','Amazon Transcribe'])
         client.get_credits.return_value = {'credits':[credit]}
         self.assertEqual(check_trial(session,display=False),'test')
+        with self.assertRaises(RuntimeError):
+            check_trial(session,display=False,bedrock=True)
+        client.get_credits.return_value={'credits':[dict(credit, applicableProductNames=
+            credit['applicableProductNames']+['Amazon Bedrock','AmazonBedrockFoundationModels'])]}
+        self.assertEqual(check_trial(session,display=False,bedrock=True),'test')
         for change in [dict(creditStatus='DISABLED'),dict(endDate=now),
                        dict(applicableProductNames=['Amazon Transcribe']),
                        dict(applicableProductNames=['Amazon Simple Storage Service']),

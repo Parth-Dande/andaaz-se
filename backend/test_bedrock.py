@@ -1,0 +1,99 @@
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import imageio_ffmpeg
+from botocore.exceptions import ClientError
+from fastapi.testclient import TestClient
+
+from .cloud import Cloud
+from .main import create_app
+from .trial import check_trial
+
+HEADERS={'X-Andaaz-Action':'bedrock'}
+
+
+def response(lines):
+    payload=json.dumps({'lines':lines,'review':'Please check against the original.'})
+    return {'output':{'message':{'content':[{'text':payload}]}}}
+
+
+class BedrockTests(unittest.TestCase):
+    def setUp(self):
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder=Path(temp.name)
+        self.cloud=Cloud('example',trial=True)
+        self.cloud.session=Mock()
+        self.runtime=self.cloud.session.client.return_value
+        self.client=TestClient(create_app(self.folder,self.cloud))
+        guard=patch('backend.bedrock.check_trial')
+        self.guard=guard.start()
+        self.addCleanup(guard.stop)
+
+    def sample(self,mode,editor):
+        uid=self.client.post('/api/samples/'+mode).json()['id']
+        path='/api/clips/'+uid
+        url=path+'/'+editor
+        text=self.client.get(url).json()['source']
+        draft=self.client.post(url,json={'text':text}).json()
+        return url,path+'/bedrock/'+editor,draft
+
+    def test_editors(self):
+        for mode,editor,collection,field in [('Rasoi','recipe','steps','text'),
+                                              ('Bunaai','pattern','rows','stitches'),
+                                              ('Kahaani','story','pages','body')]:
+            url,api,draft=self.sample(mode,editor)
+            lines=[row[field] for row in draft[collection]]
+            lines[0]='K1 P3' if editor=='pattern' else 'Edited line'
+            self.runtime.converse.return_value=response(lines)
+            result=self.client.post(api,json={'draft':draft},headers=HEADERS).raise_for_status().json()
+            self.assertIsNone(self.client.get(url).json()['draft'])
+            self.assertEqual(result['draft'][collection][0][field],lines[0])
+            if editor=='pattern':
+                self.assertIn('Confirm 6',result['checks'][0]['message'])
+            if editor=='story':
+                self.assertEqual(result['draft']['pages'][0]['quote'],draft['pages'][0]['quote'])
+            self.assertEqual(result['draft']['text'],draft['text'])
+            self.client.put(url,json=result['draft']).raise_for_status()
+            self.assertEqual(self.client.get(url).json()['draft'],result['draft'])
+        self.guard.assert_called_with(self.cloud.session,display=False,bedrock=True)
+
+    def test_image(self):
+        f=self.folder/'test.mp4'
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-f','lavfi',
+                        '-i','color=c=red:s=160x120:d=2','-an','-c:v','mpeg4',str(f)],check=True)
+        uid=self.client.post('/api/clips',data={'mode':'Rasoi','title':'Test'},
+                             files={'file':('movie.mp4',f.read_bytes())}).json()['id']
+        path='/api/clips/'+uid
+        draft=self.client.post(path+'/recipe',json={'text':'[0.5] Add a little butter.'}).json()
+        self.runtime.converse.return_value=response(['Add a little butter.'])
+        result=self.client.post(path+'/bedrock/recipe',headers=HEADERS,
+                                json={'draft':draft,'frame':0.5}).raise_for_status().json()
+        self.assertEqual(result['draft']['ingredients'][0]['amount'],'')
+        blocks=self.runtime.converse.call_args.kwargs['messages'][0]['content']
+        self.assertTrue(blocks[1]['image']['source']['bytes'].startswith(b'\xff\xd8'))
+
+    def test_blocked_and_bad_outputs(self):
+        url,api,draft=self.sample('Kahaani','story')
+        self.client.put(url,json=draft).raise_for_status()
+        payload={'draft':draft}
+        self.assertEqual(self.client.post(api,json=payload).status_code,403)
+        self.cloud.trial=False
+        self.assertEqual(self.client.post(api,headers=HEADERS,json=payload).status_code,503)
+        self.cloud.trial=True
+        self.guard.side_effect=RuntimeError('No eligible credit')
+        self.assertEqual(self.client.post(api,headers=HEADERS,json=payload).status_code,409)
+        self.runtime.converse.assert_not_called()
+        self.guard.side_effect=None
+        self.runtime.converse.return_value=response(['missing pages'])
+        self.assertEqual(self.client.post(api,headers=HEADERS,json=payload).status_code,502)
+        self.runtime.converse.side_effect=ClientError({'Error':{'Code':'ValidationException',
+            'Message':'Operation not allowed'}},'Converse')
+        result=self.client.post(api,headers=HEADERS,json=payload)
+        self.assertEqual(result.status_code,502)
+        self.assertIn('Operation not allowed',result.json()['detail'])
+        self.assertEqual(self.client.get(url).json()['draft'],draft)

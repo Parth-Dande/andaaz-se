@@ -218,3 +218,5 @@ def install_recipes(app, connect, folder):
         if not data:
             raise HTTPException(404)
         return Response(data, media_type='image/jpeg')
+
+    return frame

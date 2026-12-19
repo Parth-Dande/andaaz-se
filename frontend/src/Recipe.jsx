@@ -1,9 +1,10 @@
+import Bedrock from './Bedrock'
 import Guide from './Guide'
 import {moveStep} from './guideData.js'
 import React, {useState, useRef} from 'react'
 import {CookingPot, Play, X} from 'lucide-react'
 
-export default function Recipe({clip,onSaved}) {
+export default function Recipe({clip,onSaved,bedrock}) {
   const dialog=useRef()
   const player=useRef()
   const [speech,setSpeech]=useState(false)
@@ -152,6 +153,7 @@ export default function Recipe({clip,onSaved}) {
             </div>)}
             <button disabled={draft.steps.length>=200} onClick={()=>edit({...draft,steps:[...draft.steps,{text:'',cue:'',start:null}]})}>+ Cooking step</button>
             <Guide clip={clip} draft={draft} player={player} disabled={busy||draft.text!==text||draft.steps.some(s=>!s.text.trim())}/>
+            {bedrock && <Bedrock editor="recipe" clip={clip} player={player} draft={draft} apply={edit} disabled={busy||draft.text!==text}/>}
             {draft.text!==text && <span>Transcript changed. Rebuild to update the recipe.</span>}
             <button className="cook" disabled={busy||draft.text!==text} onClick={()=>run(async()=>{
               await api('/recipe','PUT',draft);setSaved(true);setDirty(false);onSaved()
