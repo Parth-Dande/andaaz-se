@@ -1,0 +1,45 @@
+body{background:#f8f6f0;color:#203e36}
+.brand{padding:18px max(5%,calc((100% - 980px)/2));background:#fffefa}
+.brand strong{font-size:26px}
+.brand small{font-size:13px;color:#426659}
+.studio{width:min(94%,980px);margin:clamp(20px,5vw,58px) auto}
+.workspace{display:grid;grid-template-columns:1.2fr 1fr;gap:32px;align-items:start}
+.workspace form{padding:clamp(20px,4vw,40px);text-align:center;box-shadow:0 10px 32px #43371608}
+.workspace form:only-child{grid-column:1/-1;width:min(100%,550px);margin:auto}
+.studio .tabs,.resultTabs{display:flex;gap:3px;background:#f3f0e9;border-radius:16px;padding:5px;margin:0 0 30px}
+.studio .tabs button,.studio .resultTabs button{display:flex;align-items:center;justify-content:center;gap:7px;border:none;color:#52635c;font-size:14px;padding:11px 5px;flex:1}
+.studio .tabs svg{margin:0}
+.studio .tabs [aria-pressed=true],.studio .resultTabs [aria-pressed=true]{color:#154939;background:white;box-shadow:0 1px 6px #30241219}
+.studio h1{font-size:clamp(32px,4vw,44px);letter-spacing:-.035em;margin:0 0 9px}
+.studio form p{font-size:15px;margin:0 0 24px}
+.studio .mic,.studio .save,.clip .rasoi .cook{background:#175448;border:0;color:white;padding:15px;border-radius:14px}
+.studio .mic:hover,.studio .save:hover,.clip .rasoi .cook:hover{background:#123c35}
+.studio .mic.live{background:#9a3d30}
+.alternatives{display:flex;justify-content:center;gap:15px;margin-top:14px}
+.alternatives button,.extra summary{color:#8a3a2b;display:flex;gap:6px;align-items:center;width:auto;padding:7px;border:0;font-size:14px;cursor:pointer}
+.studio article{padding:8px 4px;background:none;border:0}
+.studio article h2{justify-content:space-between;margin:0 0 14px}
+.studio .clip{margin:12px 0;padding:20px;border:1px solid #e4ded2;background:#fffefa;border-radius:18px}
+.studio .clip>h3{margin:6px 0 12px;font-size:24px}
+.studio .clip>button:first-child{border:0;color:#906b63}
+.studio .clip>button:first-child svg{height:18px}
+.studio .clip .extra summary{margin:auto;font-size:13px}
+.studio form textarea{width:100%;border-radius:12px;padding:14px;font:inherit;border:1px solid #ddd3c4}
+.studio .speechChoice{text-align:left}
+.studio .recipeResult{width:min(94vw,800px);padding:0 clamp(16px,4vw,32px) 26px}
+.recipeResult .recipeGrid[hidden]{display:none}
+.recipeResult .resultTabs{max-width:260px;margin:12px 0 24px}
+.finished{font-size:17px;line-height:1.65}
+.finished ul{padding:0}
+.finished ul li{display:flex;justify-content:space-between;border-bottom:1px solid #e6dfd3;padding:8px 0;gap:10px}
+.finished strong{font:500 16px system-ui;text-transform:capitalize}
+.finished span{font-size:15px}
+.finished ol{padding-left:24px}
+.finished ol li{padding:5px 0 6px 6px}
+.finished ol li::marker{color:#9c432f;font-weight:600}
+.finished summary{cursor:pointer;color:#195848;font-weight:600}
+.finished p{margin:12px 0}
+.studio .recipeResult .replay{padding:3px 7px;font-size:12px}
+.studio .recipeResult .guide{margin-top:12px}
+@media(max-width:780px){.workspace{grid-template-columns:1fr;gap:22px}.studio{width:92%}.brand strong{font-size:21px}.studio .tabs button{font-size:13px;gap:4px}}
+@media(max-width:400px){.studio .tabs svg{display:none}}

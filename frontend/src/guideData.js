@@ -11,7 +11,8 @@ export function moveStep(draft,from,to){
 export function guideData(draft,checks=[]){
   if(draft.steps){
     return {
-      category:'Rasoi',
+      category:'Recipe',
+      script:englishScript(draft.steps,draft.ingredients),
       materials:draft.ingredients.map(i=>[i.name,i.amount.trim()||'Confirm amount']),
       instructions:draft.steps.map((s,i)=>({
         label:'Step '+(i+1),body:s.text,note:s.cue,start:s.pinned??s.start,
@@ -59,5 +60,18 @@ export function guideHTML(title,guide){
     add('p',s.body,section)
     if(s.note)add('small',s.note,section)
   }
+  if(guide.script){
+    add('h2','English script')
+    add('p',guide.script)
+  }
   return '<!doctype html>'+doc.documentElement.outerHTML
+}
+
+export function englishScript(steps,ingredients=[]){
+  const items=ingredients.map(item=>[item.amount.trim(),item.name.trim()].filter(Boolean).join(' ')).filter(Boolean)
+  const intro=items.length?'You will need '+items.join(', ')+'. ':''
+  return intro+steps.map(step=>{
+    const line=step.text.trim()
+    return line && !/[.!?]$/.test(line)?line+'.':line
+  }).join(' ')
 }

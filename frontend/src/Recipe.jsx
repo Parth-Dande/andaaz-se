@@ -1,7 +1,7 @@
-import {transcribeAWS,transcriptWarning} from './recipeFlow.js'
+import {transcribeAWS,transcriptWarning,needsTranslation} from './recipeFlow.js'
 import Bedrock from './Bedrock'
 import Guide from './Guide'
-import {moveStep} from './guideData.js'
+import {englishScript,moveStep} from './guideData.js'
 import React, {useState, useRef} from 'react'
 import {CookingPot, Play, X} from 'lucide-react'
 
@@ -20,7 +20,7 @@ export function SpeechChoice({value,change,cloud,disabled}){
     </select>
     <span>{usesAWS(value)?'Make recipe sends audio to Amazon Transcribe in '+cloud.region+
       (cloud.bedrock?' and the transcript to Bedrock ('+cloud.bedrock.label+') for an English recipe.':'.')+
-      ' Use with permission. Charges may apply.':'Offline drafts require English. Audio stays on this device.'}</span>
+      ' Charges may apply.':'Offline drafts require English. Audio stays on this device.'}</span>
   </label>
 }
 
@@ -32,6 +32,7 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
   const [selection,select]=useState(null)
   const choice=clip.state==='DONE' ? clip.language : selection??initialChoice
   const [progress,setProgress]=useState('')
+  const [editing,setEditing]=useState(false)
   const [expanded,expand]=useState(false)
   const [text,setText]=useState('')
   const [draft,setDraft]=useState(null)
@@ -67,15 +68,17 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
       throw Error('English translation needs Bedrock. Use AWS mode or enter English instructions.')
     return api('/recipe','POST',{text:source})
   }
+  const untranslated=draft && needsTranslation(draft)
   const pending=['PENDING','CLEANUP'].includes(clip.state)
-  const quick=clip.bytes>0 && !clip.recipe_saved && !dirty
+  const quick=!clip.recipe_saved && !dirty
   function make(){
     if(!quick) return open()
+    setEditing(false)
     run(async()=>{
       let source=''
-      const aws=pending || usesAWS(choice)
+      const aws=clip.bytes===0?!!bedrock:pending || usesAWS(choice)
       try {
-        if(aws && clip.state!=='DONE'){
+        if(aws && clip.bytes>0 && clip.state!=='DONE'){
           setProgress('Transcribing with AWS…')
           await transcribeAWS(clip.id,choice,!pending)
         }
@@ -87,7 +90,7 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
           dialog.current.showModal()
           return
         }
-        if(aws) source=data.source
+        if(aws || !clip.bytes) source=data.source
         else {
           setProgress('Transcribing offline…')
           setLanguage(choice)
@@ -97,7 +100,7 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
         if(!source.trim()) throw Error('No speech detected. Retry or enter the words manually.')
         const warning=transcriptWarning(source,!aws && choice==='hi')
         if(warning) throw Error(warning)
-        setProgress('Making recipe…')
+        setProgress('Translating and writing your recipe…')
         edit(await convert(source,aws))
         expand(false)
         dialog.current.showModal()
@@ -118,11 +121,13 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
     dialog.current.showModal()
     setTime(null)
     setSaved(false)
-    if(dirty) return
+    setEditing(false)
+    if(dirty){setEditing(!!untranslated);return}
     expand(true)
     run(async()=>{
       const data=await api('/recipe')
-      expand(!data.draft)
+      setEditing(!!data.draft && needsTranslation(data.draft))
+      expand(!data.draft || needsTranslation(data.draft))
       setText(data.draft?.text || data.source)
       setDraft(data.draft)
       setSpeech(data.speech)
@@ -143,6 +148,7 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
     player.current.play().catch(()=>setError('Use the player to replay this clip.'))
   }
   function review(step){
+    if(video)setEditing(true)
     setFocus(draft.steps.indexOf(step))
     setMotion(null)
     jump(step.pinned??step.start)
@@ -152,15 +158,29 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
     return clip.bytes>0 && step?.start!=null && <button className="replay" disabled={busy} onClick={()=>review(step)}><Play size={13}/>{step.pinned!=null?"Pinned "+step.pinned:step.start}s</button>
   }
   return <div className="rasoi">
-    {quick && (pending||clip.state==='DONE') && bedrock && <span>Make recipe sends the transcript to Bedrock ({bedrock.label}) for an English recipe. Charges may apply.</span>}
-    {quick && !pending && clip.state!=='DONE' && <SpeechChoice value={choice} change={select} cloud={cloud} disabled={busy}/>}
+    {quick && (!clip.bytes||pending||clip.state==='DONE') && bedrock && <span>Make recipe sends the transcript to Bedrock ({bedrock.label}) to translate, then write the recipe. Two model calls may incur charges.</span>}
+    {quick && clip.bytes>0 && !pending && clip.state!=='DONE' && <SpeechChoice value={choice} change={select} cloud={cloud} disabled={busy}/>}
     <button className="cook launch" data-voice={quick} disabled={busy} onClick={make}><CookingPot size={17}/> {progress||(quick?(pending?'Check status & make recipe':'Make recipe'):'Open recipe')}</button>
-    {quick && !pending && <button className="manual" disabled={busy} onClick={open}>Enter transcript manually</button>}
+    {quick && !pending && <button className="manual" disabled={busy} onClick={open}>Edit source words</button>}
     {error && !dialog.current?.open && <p role="alert">{error}</p>}
-    <dialog ref={dialog} onClose={()=>player.current?.pause()} aria-label="Recipe editor">
-      <div className="recipeHead"><b>Rasoi · Recipe</b><button aria-label="Close recipe" onClick={()=>dialog.current.close()}><X size={18}/></button></div>
-      <h2>{draft?.title||clip.title}</h2>
-      <div className="recipeGrid">
+    <dialog className="recipeResult" ref={dialog} onClose={()=>player.current?.pause()} aria-label="Recipe editor">
+      <div className="recipeHead"><b>English recipe</b><button aria-label="Close recipe" onClick={()=>dialog.current.close()}><X size={18}/></button></div>
+      <h2>{draft?.title||'Recipe'}</h2>
+      {untranslated&&<p role="alert">Use English for all fields or rebuild from the source words with Bedrock.</p>}
+      {draft&&<div className="resultTabs">
+        <button disabled={untranslated} aria-pressed={!editing} onClick={()=>setEditing(false)}>Recipe</button>
+        <button aria-pressed={editing} onClick={()=>setEditing(true)}>Edit</button>
+      </div>}
+      {draft&&!editing&&!untranslated&&<section className="finished" lang="en">
+        <h3>Ingredients</h3>
+        <ul>{draft.ingredients.map((item,i)=><li key={i}><strong>{item.name}</strong><span>{item.amount||'Check amount'}</span></li>)}</ul>
+        {!draft.ingredients.length&&<p>Check the steps and add any missing ingredients in Edit.</p>}
+        <h3>Method</h3>
+        <ol>{draft.steps.map((step,i)=><li key={i}>{step.text} {replay(step)}
+          {step.cue&&!step.text.includes(step.cue)&&<span>{step.cue}</span>}</li>)}</ol>
+        <details><summary>English script</summary><p>{englishScript(draft.steps,draft.ingredients)}</p></details>
+      </section>}
+      <div className="recipeGrid" hidden={!!draft&&!editing&&!untranslated}>
         <div>
           {clip.bytes===0?<span className="exampleTag">{clip.mime==='text/plain'?'Text example':'Written notes'} · No recording</span>:React.createElement(video?'video':'audio',{ref:player,controls:true,preload:'metadata',src:base})}
           {video && time!=null && <div key={time}>
@@ -183,7 +203,7 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
               </button>)}</div>
           </div>}
           <details className="sourceWords" open={expanded} onToggle={e=>expand(e.currentTarget.open)}>
-          <summary>Review or edit transcript</summary>
+          <summary>Correct source words</summary>
           {speech && <div className="tools">
             <select aria-label="Local speech language" value={language} onChange={e=>setLanguage(e.target.value)}>
               <option value="en">English</option><option value="hi">Hindi</option><option value="auto">Detect language</option>
@@ -198,13 +218,13 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
             onChange={e=>{setError('');setText(e.target.value);setDirty(true);setSaved(false)}}
             placeholder={'[00:00] Grate 500 g carrots.\n[00:04] Add thoda sa ghee.\n[00:08] Stir until golden brown.'}/>
           {transcriptWarning(text,false) && <p role="alert">{transcriptWarning(text,false)}</p>}
-          {bedrock&&<span>Making or rebuilding sends these words to Bedrock ({bedrock.label}) for an English recipe. Charges may apply.</span>}
+          {bedrock&&<span>Making or rebuilding sends these words to Bedrock ({bedrock.label}) to translate, then write the recipe. Two model calls may incur charges.</span>}
           <button className="cook" disabled={busy||!text.trim()||!!transcriptWarning(text,false)} onClick={()=>{
             if(draft && !confirm('Rebuild from the transcript? This replaces your current recipe edits in the editor.')) return
-            setTime(null);run(async()=>edit(await convert(text,true)))
+            setTime(null);run(async()=>{edit(await convert(text,true));setEditing(false);expand(false)})
           }}>{draft?'Rebuild from transcript':'Make recipe'}</button>
           </details>
-          {busy && <span role="status">Working…</span>}
+          {busy && <span role="status">{bedrock?'Translating and writing your recipe…':'Working…'}</span>}
         </div>
         <div>
           <h3>Check the recipe</h3>
@@ -241,16 +261,18 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
               <input aria-label={'Cue '+(i+1)} placeholder="Add a cue, e.g. golden brown" value={s.cue} onChange={e=>setRow('steps',i,{cue:e.target.value})}/>
             </div>)}
             <button disabled={draft.steps.length>=200} onClick={()=>edit({...draft,steps:[...draft.steps,{text:'',cue:'',start:null}]})}>+ Cooking step</button>
-            <Guide clip={draft.title?{...clip,title:draft.title}:clip} draft={draft} player={player} disabled={busy||draft.text!==text||draft.steps.some(s=>!s.text.trim())}/>
-            {bedrock && <Bedrock route={bedrock} editor="recipe" clip={clip} player={player} draft={draft} apply={edit} disabled={busy||draft.text!==text}/>}
-            {draft.text!==text && <span>Transcript changed. Rebuild to update the recipe.</span>}
-            <button className="cook" disabled={busy||draft.text!==text} onClick={()=>run(async()=>{
-              await api('/recipe','PUT',draft);setSaved(true);setDirty(false);onSaved()
-            })}>Save recipe</button>
-            {saved && <span role="status">Recipe saved.</span>}
+            {bedrock && <Bedrock route={bedrock} editor="recipe" clip={clip} player={player} draft={draft} apply={edit} disabled={busy||untranslated||draft.text!==text}/>}
           </>}
         </div>
       </div>
+      {draft&&<>
+            {draft.text!==text && <span>Transcript changed. Rebuild to update the recipe.</span>}
+            <button className="cook" disabled={busy||untranslated||draft.text!==text} onClick={()=>run(async()=>{
+              await api('/recipe','PUT',draft);setSaved(true);setDirty(false);onSaved()
+            })}>Save recipe</button>
+            {saved && <span role="status">Recipe saved.</span>}
+            <Guide clip={{...clip,title:draft.title||'Recipe'}} draft={draft} player={player} disabled={busy||untranslated||draft.text!==text||draft.steps.some(s=>!s.text.trim())}/>
+      </>}
       {error && <p role="alert">{error}</p>}
     </dialog>
   </div>

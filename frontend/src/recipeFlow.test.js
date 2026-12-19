@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import React,{act} from 'react'
 import {JSDOM} from 'jsdom'
 import {createServer} from 'vite'
-import {transcriptWarning} from './recipeFlow.js'
+import {transcriptWarning,needsTranslation} from './recipeFlow.js'
 
 test('flag mismatched script and suspicious quantities without blocking Hindi and English',()=>{
   assert.ok(transcriptWarning('پہلے',true))
@@ -28,7 +28,7 @@ test('one Make recipe click uploads, transcribes in hi-IN and opens a draft with
       clips.push({id:'test',mode:'Rasoi',bytes:5,mime:'audio/webm',title:opts.body.get('title')})
       return reply({id:'test'})
     }
-    if(url==='/api/clips')return reply([...clips])
+    if(url==='/api/clips')return reply([...clips,{id:'sample',mime:'text/plain',title:'Winter halwa',mode:'Rasoi'}])
     if(url.endsWith('/transcribe'))return reply({state:'DONE'})
     if(url.endsWith('/english-recipe?region=ap-south-1')){
       assert.equal(opts.headers['X-Andaaz-Action'],'bedrock')
@@ -52,5 +52,16 @@ test('one Make recipe click uploads, transcribes in hi-IN and opens a draft with
   assert.equal(starts[0][1].body.get('language'),'hi-IN')
   assert.equal(document.querySelector('dialog[open] .step textarea').value,'Wash 1 kg of carrots.')
   assert.equal(document.querySelector('.sourceWords').open,false)
+  assert.equal(document.querySelector('.recipeGrid').hidden,true)
+  assert.equal(document.querySelector('.finished details p').textContent,'Wash 1 kg of carrots.')
+  assert.doesNotMatch(document.querySelector('.finished').textContent,/गाजर/)
+  assert.doesNotMatch(document.body.textContent,/Winter halwa|Try a text example/)
   assert.equal(calls.some(([url])=>url.includes('/listen')),false)
+})
+
+test('block untranslated saved content and edits from final recipe output',()=>{
+  const recipe={title:'Carrots',steps:[{text:'Wash the carrots.'}],ingredients:[]}
+  assert.equal(needsTranslation(recipe),false)
+  assert.equal(needsTranslation({...recipe,title:'गाजर'}),true)
+  assert.equal(needsTranslation({...recipe,ingredients:[{name:'doodh'}]}),true)
 })

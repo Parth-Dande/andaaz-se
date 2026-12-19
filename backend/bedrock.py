@@ -133,7 +133,10 @@ def install_bedrock(app, connect, cloud, frame_bytes):
             if not db.execute("SELECT 1 FROM clips WHERE id=? AND mode='Rasoi'",(uid,)).fetchone():
                 raise HTTPException(404,'Recipe recording not found.')
         lines,times=english_recipe.prepare(data.text)
-        return guarded(lambda runtime: english_recipe.generate(runtime, ROUTE['model'], data.text, lines, times))
+        model = 'apac.amazon.nova-pro-v1:0' if region=='ap-south-1' else ROUTE['model']
+        translated=guarded(lambda runtime: english_recipe.translate(runtime, model, lines))
+        return guarded(lambda runtime: english_recipe.generate(
+            runtime, model, data.text, lines, times, translated))
 
     @app.post('/api/clips/{uid}/bedrock/{editor}')
     def review(uid: str, editor: Literal['recipe','pattern','story'], data: Review, request: Request):

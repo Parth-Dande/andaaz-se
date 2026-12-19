@@ -1,6 +1,6 @@
 # Optional AWS transcription and Bedrock review
 
-The library is local. In the guarded app, **Make recipe** on an AWS recording sends the audio track to Transcribe, then sends the transcript to Nova Lite in the displayed processing area. The default Hindi option uses hi-IN. Automatic detection uses Transcribe language identification. Bedrock translates to English, removes chatter and returns structured ingredients and timestamp-linked cooking steps. Review measurements before saving. The original transcript is kept separately. Making or rebuilding from text in the guarded editor also sends the text to Bedrock. Other collections still use **Transcribe audio** and separate optional review. Get consent before cloud processing.
+The library is local. In the guarded app, **Make recipe** on an AWS recording sends the audio track to Transcribe, then sends the transcript to Bedrock in the displayed processing area. Mumbai uses `apac.amazon.nova-pro-v1:0` for two calls, first translation and then recipe editing. Other configured routes use the Nova Lite profiles below. The default Hindi option uses hi-IN. Automatic detection uses Transcribe language identification. Bedrock translates to English, removes chatter and returns structured ingredients and cooking steps linked to timestamps when segment counts match. Review measurements before saving. The original transcript is kept separately. Making or rebuilding from text in the guarded editor also sends the text to Bedrock. Other collections still use **Transcribe audio** and separate optional review. Get consent before cloud processing.
 
 ## Account and spending
 
@@ -80,13 +80,14 @@ Launch with `scripts/start-trial.sh`. Create a draft and choose **Suggest edits 
 
 The model suggests instructions, stitch notation or page captions. Inspect and apply or discard the changes, then save separately. Source transcript, quotes, timestamps and measurement fields stay local to the editor and are not replaced by the model. Instruction text may itself contain names or quantities. Check model output against the source. No Bedrock image generation is included.
 
-The existing payment guard additionally checks both Amazon Bedrock and AmazonBedrockFoundationModels on paid-plan promotions. There are at most 40 attempts per rolling day per local database, including failed inference attempts. Each request is limited to 30 lines, 4,500 serialized text characters, one optional image and 1,000 output tokens. This does not cap the AWS bill.
+The existing payment guard additionally checks both Amazon Bedrock and AmazonBedrockFoundationModels on paid-plan promotions. There are at most 40 attempts per rolling day per local database, including failed inference attempts. A successful recipe conversion uses two attempts, with output limits of 4,500 tokens for translation and 3,500 for editing. The separate optional review is limited to 30 lines, 4,500 serialized text characters, one optional image and 1,000 output tokens. This does not cap the AWS bill.
 
 Set `ANDAAZ_BEDROCK_REGION` when starting the server to select one route. For example, `ANDAAZ_BEDROCK_REGION=ap-northeast-1 scripts/start-trial.sh` uses Tokyo for review and leaves S3 and Transcribe in their configured region. Reload the editor after changing routes. The app never retries in a different region.
 
 | Bedrock endpoint | Model or profile |
 | --- | --- |
-| ap-south-1, ap-southeast-1 | apac.amazon.nova-lite-v1:0 |
+| ap-south-1 | apac.amazon.nova-pro-v1:0 for recipe generation, apac.amazon.nova-lite-v1:0 for optional review |
+| ap-southeast-1 | apac.amazon.nova-lite-v1:0 |
 | eu-central-1, eu-west-1 | eu.amazon.nova-lite-v1:0 |
 | ap-northeast-1, ap-southeast-2, us-east-1, us-west-2 | amazon.nova-lite-v1:0 (direct) |
 
@@ -98,7 +99,7 @@ aws bedrock get-foundation-model-availability --region "$region" --model-id amaz
 aws service-quotas get-service-quota --region "$region" --service-code bedrock --quota-code L-45E0AD92 --query 'Quota.[QuotaName,Value,Adjustable]'
 ```
 
-An AUTHORIZED result alone cannot verify runtime access. Check the applied Nova Lite request and daily token limits in AWS Service Quotas for the same endpoint. If a required quota is zero and cannot be adjusted, contact AWS Support before rerunning. Include the region, model, quota code and private request IDs. For pending verification, follow up in [AWS Support Center](https://console.aws.amazon.com/support/home#/case/history). The email address in the original verification error returned an unmonitored mailbox notice. Do not publish account details or request IDs. The live runner exits unsuccessfully if any model review fails, even if the local fallback saves correctly.
+An AUTHORIZED result alone cannot verify runtime access. For Mumbai recipe generation, also check `amazon.nova-pro-v1:0`. Check the selected model’s request and daily token limits in AWS Service Quotas for the same endpoint. If a required quota is zero and cannot be adjusted, contact AWS Support before rerunning. Include the region, model, quota code and private request IDs. For pending verification, follow up in [AWS Support Center](https://console.aws.amazon.com/support/home#/case/history). The email address in the original verification error returned an unmonitored mailbox notice. Do not publish account details or request IDs. The live runner exits unsuccessfully if any model review fails, even if the local fallback saves correctly.
 
 ```sh
 .venv/bin/python -m backend.live_check --bedrock /path/recipe.wav /path/scarf.wav /path/story.wav

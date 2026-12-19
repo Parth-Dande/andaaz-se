@@ -152,6 +152,13 @@ class BedrockTests(unittest.TestCase):
             self.assertEqual(data['draft']['steps'][0],draft['steps'][0])
             self.assertIn('changed numbers',data['review'])
 
+    def recipe_responses(self,words,result):
+        def call(**params):
+            name=params['toolConfig']['toolChoice']['tool']['name']
+            data={'lines':words} if name=='translate' else result
+            return {'output':{'message':{'content':[{'toolUse':{'name':name,'input':data}}]}}}
+        self.runtime.converse.side_effect=call
+
     def test_english_recipe(self):
         url,_,_=self.sample('Rasoi','recipe')
         api=url.removesuffix('/recipe')+'/english-recipe?region=ap-south-1'
@@ -161,8 +168,7 @@ class BedrockTests(unittest.TestCase):
             {'text':'Add a little ghee.','source':3}],
             'ingredients':[{'name':'carrots','amount':'one kilogram','step':1},
                            {'name':'ghee','amount':'a little','step':2}]}
-        self.runtime.converse.return_value={'output':{'message':{'content':[
-            {'toolUse':{'name':'recipe','input':result}}]}}}
+        self.recipe_responses(['Hello friends!', 'Wash one kilogram of carrots.', 'Add a little ghee.'],result)
         def make():
             return self.client.post(api,json={'text':source},headers=HEADERS)
         self.assertEqual(self.client.post(api,json={'text':source}).status_code,403)
@@ -180,3 +186,71 @@ class BedrockTests(unittest.TestCase):
             result['steps'][0]['text']=invalid
             self.assertEqual(make().status_code,502)
         self.assertEqual(self.client.get(url).json()['draft'],draft)
+
+    def test_english_handoff_and_empty_step(self):
+        url,_,_=self.sample('Rasoi','recipe')
+        api=url.removesuffix('/recipe')+'/english-recipe?region=ap-south-1'
+        result={'title':'Tomato soup','ingredients':[{'name':'milk','amount':'','step':3}],
+                'steps':[{'source':1,'text':'Cube 2 tomatoes.'},{'source':1,'text':''},
+                         {'source':1,'text':'Add milk.'}]}
+        self.recipe_responses(['Cut 2 tomatoes and add milk.'],result)
+        source='[0] २ टमाटर काटो और दूध डालो।'
+        draft=self.client.post(api,headers=HEADERS,json={'text':source}).raise_for_status().json()
+        self.assertEqual(self.guard.call_count,2)
+        sent=self.runtime.converse.call_args.kwargs['messages'][0]['content'][0]['text']
+        self.assertEqual(json.loads(sent),[{'line':1,'words':'Cut 2 tomatoes and add milk.'}])
+        self.assertEqual([i['step'] for i in draft['ingredients']],[1,0])
+        self.assertEqual(draft['steps'][1]['text'],'Add milk.')
+        self.assertEqual(draft['text'],source)
+        result['steps']=[{'source':1,'text':' '}]
+        self.assertEqual(self.client.post(api,headers=HEADERS,json={'text':source}).status_code,502)
+
+    def test_hindi_spoken_tablespoons_and_split_kilograms(self):
+        url,_,_=self.sample('Rasoi','recipe')
+        api=url.removesuffix('/recipe')+'/english-recipe?region=ap-south-1'
+        source='[2.67] सबसे पहले 1\n[5.62] kg गाजर\n[17.39] कद्दूकस करें\n[29.91] दो बड़े चम्मच घी 10 मिनट 1L दूध'
+        result={'title':'Carrot pudding','steps':[
+            {'source':2,'text':'Wash 1 kg carrots.'},
+            {'source':3,'text':'Grate the carrots.'},
+            {'source':4,'text':'Add 2 tablespoons of ghee. Cook for 10 minutes. Add 1L of milk.'}],
+            'ingredients':[{'name':'full cream milk','amount':'1L','step':4}]}
+        self.recipe_responses(['First', '1 kg carrots', 'Grate them', '2 tablespoons ghee 10 min 1L milk'],result)
+        def make():
+            return self.client.post(api,headers=HEADERS,json={'text':source})
+        draft=make().raise_for_status().json()
+        self.assertEqual(draft['ingredients'][0]['step'],2)
+        self.assertEqual(draft['text'],source)
+        self.assertEqual(draft['steps'][2]['start'],29.91)
+        self.assertEqual(self.runtime.converse.call_count,2)
+        for bad in ['3 tablespoons','2 teaspoons']:
+            result['steps'][2]['text']=f'Add {bad} of ghee. Cook for 10 minutes. Add 1L of milk.'
+            self.assertEqual(make().status_code,502)
+
+    def test_unsized_spoons_and_fraction_in_english(self):
+        url,_,_=self.sample('Rasoi','recipe')
+        api=url.removesuffix('/recipe')+'/english-recipe?region=ap-south-1'
+        source='दो चम्मच घी डालें। 1/2 कप चीनी डालें। एक चम्मच घी डालकर दो मिनट भूनें।'
+        result={'title':'Dessert','steps':[
+            {'source':1,'text':'Heat 2 tablespoons of ghee. Add ½ cup sugar.'},
+            {'source':1,'text':'Add one spoonful of ghee. Cook for two more minutes.'}],
+            'ingredients':[{'name':'ghee','amount':'2 tbsp','step':1}]}
+        self.recipe_responses(['Add 2 spoonfuls of ghee, 1/2 cup sugar and another spoonful of ghee. Roast for 2 minutes.'],result)
+        draft=self.client.post(api,headers=HEADERS,json={'text':source}).raise_for_status().json()
+        self.assertIn('2 spoonfuls',draft['steps'][0]['text'])
+        self.assertEqual(draft['ingredients'][0]['amount'],'2 spoonfuls')
+        self.assertEqual(self.runtime.converse.call_count,2)
+
+    def test_merged_translation_and_repeated_ingredient(self):
+        url,_,_=self.sample('Rasoi','recipe')
+        api=url.removesuffix('/recipe')+'/english-recipe?region=ap-south-1'
+        self.recipe_responses(['(1) Add 2 spoonfuls of ghee and another spoonful later.'],{
+            'title':'Carrot pudding','ingredients':[
+                {'name':'ghee','amount':'2 spoonfuls','step':1},
+                {'name':'ghee','amount':'1 spoonful','step':3}],
+            'steps':[{'source':1,'text':'Heat 2 spoonfuls of ghee in a heavy oil wok.'},
+                     {'source':1,'text':'Add 1 spoonful of ghee.'}]})
+        draft=self.client.post(api,headers=HEADERS,json={
+            'text':'[1] दो चम्मच घी डालो\n[10] एक चम्मच घी डालो'}).raise_for_status().json()
+        self.assertEqual([i['step'] for i in draft['ingredients']],[0,1])
+        self.assertIn('heavy-bottomed wok',draft['steps'][0]['text'])
+        self.assertIsNone(draft['steps'][1]['start'])

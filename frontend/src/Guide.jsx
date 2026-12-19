@@ -63,6 +63,7 @@ export default function Guide({clip,draft,checks,disabled,player}){
       <b>Andaaz Se · {guide.category}</b><h1>{clip.title}</h1>
       <ul>{guide.materials.map(([key,val],i)=><li key={i}>{key} — {val}</li>)}</ul>
       {guide.instructions.map((s,i)=><section key={i}><b>{s.label}</b><p>{s.body}</p><small>{s.note}</small></section>)}
+      {guide.script&&<><h2>English script</h2><p>{guide.script}</p></>}
     </div>,document.body)}
   </div>
 }

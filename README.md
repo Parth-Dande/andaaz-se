@@ -19,11 +19,11 @@ python3.13 -m venv .venv
 scripts/start-offline.sh
 ```
 
-Open [http://127.0.0.1:8146](http://127.0.0.1:8146). Choose **Red scarf**, change seven repeats to six, save and reopen. Samples and written notes work without AWS or a speech model. For local audio recognition, follow the [Whisper instructions](#offline-recipe-walkthrough).
+Open [http://127.0.0.1:8146](http://127.0.0.1:8146). Choose **Recipe → Type notes**, enter English cooking instructions, then press **Make recipe**. Written notes work offline without a speech model. For local audio recognition, follow the [Whisper instructions](#offline-recipe-walkthrough).
 
 Run `scripts/check-offline.sh` for backend tests, frontend tests and a production frontend build. The launchers and test script prefer `.venv313` if present, then `.venv`. Set `PYTHON=.venv/bin/python` explicitly to override this.
 
-[Final handoff and remaining work](FINAL.md) · [Demo checklist](docs/demo.md) · [Test evidence](docs/live-results.md)
+[AI handoff and verification](FINAL.md#prompt-for-the-next-ai-session) · [Demo checklist](docs/demo.md) · [Test evidence](docs/live-results.md)
 
 ## Optional AWS mode
 
@@ -37,27 +37,34 @@ scripts/start-trial.sh
 
 Open [http://127.0.0.1:8147](http://127.0.0.1:8147). The launcher checks credits and can create a private staging bucket. Usage can incur charges. Run one mode at a time when sharing the same library.
 
-**Live status** — S3, Transcribe and Bedrock passed for all three collections using Nova Lite via Mumbai’s APAC profile. Choose **Suggest edits with Bedrock** in a draft, confirm processing, inspect the proposal and apply or discard it. Save separately. Check names, amounts, units and row counts against the recording. See [live results](docs/live-results.md) and [retest instructions](FINAL.md#retest-bedrock).
+**English recipes** — The Mumbai configuration uses two guarded calls to Amazon Nova Pro via APAC. The first translates the transcript. The second edits that English text into ingredients and a numbered method. Both calls count toward the local 40-call limit per rolling day. Original words remain available for editing. Playback links are omitted when translation changes the segment count. Other configured regions use Nova Lite.
+
+**Optional review** uses Nova Lite for all three collections. Choose **Suggest edits with Bedrock**, confirm processing, inspect the proposal and apply or discard it. Save separately. See [AWS setup and model access](docs/aws.md#optional-bedrock-review).
+
+**Verification** covered 46 backend tests, 8 frontend tests and a production build. A live Mumbai test converted a saved two-minute Hindi transcript into a five-step English recipe, including both ghee additions and the optional sugar in the method. The [handoff](FINAL.md#verification) distinguishes this test from [earlier AWS checks](docs/live-results.md).
 
 ## Offline edition
 
-The launcher rebuilds the frontend, binds only to localhost and disables AWS transcription. [Watch the 55-second illustrated preview](frontend/public/preview.mp4) or play it from the family library. It illustrates sample outputs with silent captions.
+The launcher rebuilds the frontend, binds only to localhost and disables AWS transcription. [Watch the 55-second illustrated preview](frontend/public/preview.mp4). It illustrates sample outputs with silent captions.
 
-Select **Written notes** for a new entry in any collection. Notes work without a recording or a speech model. A saved recipe or pattern can also provide the source for a separate book.
+Select **Type notes** for a new entry in any collection. Notes work without a recording or a speech model. A saved recipe or pattern can also provide the source for a separate book.
 
 - **Rasoi** lets you add, remove and move steps. The numbered selector beside each ingredient links it to a step. Move a step and its ingredient links move with it. For timestamped video, replay the phrase and inspect the largest visual change within three seconds on either side. Pin the current frame and save. The original speech time remains available. Motion can come from camera movement or a cut. Check the gesture yourself.
 - **Cook along** and **Follow rows** show one instruction at a time. Use original playback for timed recordings or read aloud using a compatible local English or Hindi system voice. The system voice does not imitate the speaker.
 - Download a standalone HTML recipe or pattern, or print it to PDF via the browser. Exports retain missing quantity and stitch-count warnings. They exclude the original media and raw transcript. Storybooks can include selected frames.
 
-## Try it in a minute
+## Make an English recipe
 
-Once the app is running, choose **Winter halwa**, **Red scarf** or **First snow** in the family library. Each opens an editable text example without needing credentials, a model download or a microphone. Try changing seven scarf repeats to six. Saved examples reopen with your edits.
+1. Select **Recipe**. Record and stop, choose **Upload file**, or select **Type notes**. The app assigns a temporary title automatically.
+2. For audio in AWS mode, select **Hindi / Hinglish · AWS** for mostly Hindi speech with English words. English (India), English (US) and automatic language detection are also available. Select **English · Offline** for local English audio. In AWS mode, typed recipe notes go directly to Bedrock.
+3. Press **Make recipe**. New AWS recordings use private S3 staging and Amazon Transcribe. Bedrock translates the text into English, then edits the translation into a title, ingredients, method and cooking cues. The editor removes greetings, filler and unrelated stories while asking the model to preserve warnings and optional additions.
+4. Review **Recipe** and expand **English script** for the read-aloud version built from the ingredients and steps. Check quantities and units against the recording. An unspecified spoon size stays a spoonful. Check any missing amount before cooking.
+5. Choose **Edit → Correct source words** to fix a transcription error. **Rebuild from transcript** replaces current recipe edits and makes fresh model calls in AWS mode. A failed conversion leaves the recording available, so you can correct the text without recording again.
+6. Choose **Save recipe** before refreshing. The library displays the saved recipe title and supports title search once it has five entries. Print and standalone HTML include the English script.
 
-**Voice to recipe** — Choose Rasoi, record or upload audio, then click **Make recipe**. The title is optional. Use **Hindi / Hinglish · AWS** for mostly Hindi speech with English words. For another supported language try **Other language · Detect with AWS**. The guarded launcher sends audio to Transcribe and the transcript to Bedrock to remove filler, translate ingredients and steps into English and retain cooking cues. Charges may apply. Review the recipe before saving. Expand **Review or edit transcript** for the original words. Rebuilding in AWS mode sends the edited transcript to Bedrock again.
+For **Knitting** and **Story**, provide a title and choose **Save & open**. Use **More options** on a recipe or knitting entry to create a companion book.
 
-Use **English · Offline** for a local draft without cloud processing. Offline mode cannot translate. If the English check fails, correct the transcript and try again. Always verify amounts and units.
-
-Record with permission. Recordings stop just before 10 minutes. Transcription accepts 1 second to 10 minutes, up to 50 MiB. Longer transcripts may need shortening to fit 12,000 characters or 200 recipe steps. The separate Bedrock review accepts up to 30 entries and 4,500 serialized characters. Use **Save & open** for knitting, stories and notes. Deleting a library entry removes its local drafts.
+Record with permission. Recordings stop just before 10 minutes. Transcription accepts 1 second to 10 minutes, up to 50 MiB. Longer transcripts may need shortening to fit 12,000 characters or 200 recipe steps. The separate Bedrock review accepts up to 30 entries and 4,500 serialized characters. Deleting a library entry removes its local drafts.
 
 [Demo script and checklist](docs/demo.md) · [Submission draft](docs/submission.md) · [Optional AWS setup](docs/aws.md)
 
@@ -75,7 +82,7 @@ curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
 echo '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe  .models/ggml-base.bin' | shasum -a 256 -c -
 ```
 
-1. Select **English · Offline** for a Rasoi recording and press **Make recipe**. For manual input use **Written notes** or **Enter transcript manually**. Local Whisper can mistake Hindi for Urdu script. For multilingual translation use the guarded AWS launcher.
+1. Select **English · Offline** for a **Recipe** recording and press **Make recipe**. For manual input use **Type notes**. Local Whisper can mistake Hindi for Urdu script. For multilingual translation use the guarded AWS launcher.
 2. Correct any misheard words. Optional timestamps accept seconds or minutes and seconds. Try this example with your own matching clip.
 
    ```text
@@ -92,7 +99,7 @@ Local speech uses [pywhispercpp](https://github.com/absadiki/pywhispercpp) on CP
 
 ## Offline knitting walkthrough
 
-1. Save a **Bunaai** audio or video recording and click **Open knitting pattern**. Use the same local Whisper model described above for 1 second to 10 minutes of speech. Alternatively, type a transcript or try the sample scarf lesson.
+1. Save a **Knitting** audio or video recording and click **Open knitting pattern**. Use the same local Whisper model described above for 1 second to 10 minutes of speech. Alternatively, type a transcript using the scarf lesson below.
 2. Check the transcript and click **Create pattern**. Each timestamped row has a replay button. Review the yarn, needle size, gauge, cast-on count, total edges and finishing instructions. Leave unspoken details blank.
 3. For the sample, change seven repeats to six. With 26 cast-on stitches and two edges, 24 working stitches fit exactly six repeats of K2 P2. The second row can now be checked against the first row's output.
 4. Edit, add or remove individual rows. Click **Save pattern draft** to keep changes locally, including any unresolved counts. Rebuilding from the transcript replaces draft edits. Deleting a recording also removes its pattern.
@@ -111,7 +118,7 @@ Bind off loosely.
 
 ## Offline storybook walkthrough
 
-1. Save a **Kahaani** recording and open its storybook. Existing Rasoi and Bunaai recordings can also have an independent book alongside their recipe or knitting pattern.
+1. Save a **Story** recording and open its storybook. Existing Rasoi and Bunaai recordings can also have an independent book alongside their recipe or knitting pattern.
 2. Use local Whisper on 1 second to 10 minutes of speech or paste a memory. Review the transcript, especially names. Optional [mm:ss] markers let you replay page sources.
 3. Select **Create three pages**. The app groups excerpts in narration order, then picks one of four original SVG illustrations using keywords. It does not invent new events. You can replace the art with a frame by pausing a video and choosing **Use current frame**.
 4. Edit the title and captions. Each source quote is taken from the reviewed transcript, which may differ from the original audio. Mark fictional additions using the retelling checkbox. Rebuilding from source replaces page edits.
@@ -131,7 +138,7 @@ Example transcript
 |---|---|---|
 | 1 • Complete | Local library with React, FastAPI and SQLite | Upload to all three collections, reload, seek and delete |
 | 2 • Live S3 and Transcribe verified | Private S3 and Transcribe | Check credit balance and service access, transcribe one consented short clip and replay a timestamp. Show job errors and clean up cloud copies. |
-| 3 • Local implementation | Rasoi with Whisper, rule-based extraction and FFmpeg | Match “thoda sa” to nearby frames, keep unknown amounts blank and save a confirmed correction in the recipe. |
+| 3 • Local implementation | Rasoi with Whisper, local extraction, FFmpeg and two-stage Bedrock generation | Match “thoda sa” to nearby frames, keep unknown amounts blank and save a confirmed correction in the recipe. |
 | 4 • Local implementation | Bunaai with Whisper and stitch arithmetic | Extract spoken stitch counts and catch seven four-stitch repeats when only 24 working stitches fit. |
 | 5 • Local implementation | Kahaani with local illustrations and frame selection | Turn one recording into three illustrated pages with traceable quotes, selected frames and print export. |
 | 6 | Demo and submission | Test with a new user, show real AWS processing, verify public links and submit a video under three minutes with a writeup. |

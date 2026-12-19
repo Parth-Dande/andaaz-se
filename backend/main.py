@@ -70,6 +70,7 @@ def create_app(folder, cloud=None):
         with connect() as db:
             rows = db.execute('''SELECT clips.*, jobs.language, jobs.state, jobs.result,
                 EXISTS(SELECT 1 FROM recipes WHERE clip=clips.id) AS recipe_saved,
+                (SELECT json_extract(draft,'$.title') FROM recipes WHERE clip=clips.id) AS recipe_title,
                 EXISTS(SELECT 1 FROM patterns WHERE clip=clips.id) AS pattern_saved,
                 EXISTS(SELECT 1 FROM stories WHERE clip=clips.id) AS book_saved
                 FROM clips LEFT JOIN jobs ON jobs.clip=clips.id ORDER BY clips.rowid DESC''')
