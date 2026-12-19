@@ -162,8 +162,13 @@ def install_knitting(app, connect, folder):
         with connect() as db:
             row = db.execute('SELECT draft FROM patterns WHERE clip=?',(uid,)).fetchone()
             job = db.execute('SELECT result FROM jobs WHERE clip=?',(uid,)).fetchone()
-        return dict(draft=json.loads(row[0]) if row else None, speech=speech_available(),
-                    source=timed_lines(json.loads(job[0])['words']) if job and job[0] else '')
+        source = timed_lines(json.loads(job[0])['words']) if job and job[0] else ''
+        with connect() as db:
+            sample = db.execute('SELECT source FROM samples WHERE clip=?',(uid,)).fetchone()
+        if not source and sample:
+            source = sample[0]
+        return dict(draft=json.loads(row[0]) if row else None, speech=not sample and speech_available(),
+                    source=source)
 
     @app.post('/api/clips/{uid}/pattern/listen')
     def hear(uid: str, language: Literal['en','hi','auto']='en'):

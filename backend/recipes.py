@@ -151,7 +151,11 @@ def install_recipes(app, connect, folder):
             row = db.execute('SELECT draft FROM recipes WHERE clip=?', (uid,)).fetchone()
             job = db.execute('SELECT result FROM jobs WHERE clip=?', (uid,)).fetchone()
         source = timed_lines(json.loads(job[0])['words']) if job and job[0] else ''
-        return dict(draft=json.loads(row[0]) if row else None, source=source, speech=speech_available())
+        with connect() as db:
+            sample = db.execute('SELECT source FROM samples WHERE clip=?',(uid,)).fetchone()
+        if not source and sample:
+            source = sample[0]
+        return dict(draft=json.loads(row[0]) if row else None, source=source, speech=not sample and speech_available())
 
     @app.post('/api/clips/{uid}/listen')
     def transcribe(uid: str, language: Literal['en','hi','auto']='en'):

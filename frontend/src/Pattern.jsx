@@ -10,7 +10,7 @@ Leave one edge stitch on each side.
 Bind off loosely.`
 const number = value => value === '' ? null : Number(value)
 
-export default function Pattern({clip}){
+export default function Pattern({clip,onSaved}){
   const dialog=useRef()
   const player=useRef()
   const [text,setText]=useState('')
@@ -77,15 +77,15 @@ export default function Pattern({clip}){
       value={pattern[key]??''} onChange={e=>edit({[key]:numeric?number(e.target.value):e.target.value})}/></label>
   }
   return <div className="rasoi bunaai">
-    <button className="cook" onClick={open}><Spool size={18}/> Open knitting pattern</button>
-    <dialog ref={dialog} aria-label="Knitting pattern" onClose={()=>player.current.pause()}>
+    <button className="cook launch" onClick={open}><Spool size={18}/> Open knitting pattern</button>
+    <dialog ref={dialog} aria-label="Knitting pattern" onClose={()=>player.current?.pause()}>
       <div className="recipeHead"><b>Bunaai · Local pattern</b><span role="status">{busy?'Working locally…':status}</span>
         <button aria-label="Close pattern" onClick={()=>dialog.current.close()}><X size={18}/></button>
       </div>
       <h2>{clip.title}</h2>
       <div className="recipeGrid">
         <div>
-          {React.createElement(clip.mime.startsWith('video')?'video':'audio',{ref:player,controls:true,preload:'none',src:'/api/clips/'+clip.id})}
+          {clip.bytes===0?<span className="exampleTag">Text example · No recording</span>:React.createElement(clip.mime.startsWith('video')?'video':'audio',{ref:player,controls:true,preload:'none',src:'/api/clips/'+clip.id})}
           <h3>1. Review the lesson</h3>
           {speech && <div className="tools">
             <select aria-label="Knitting lesson language" disabled={busy} value={language} onChange={e=>setLanguage(e.target.value)}>
@@ -96,7 +96,7 @@ export default function Pattern({clip}){
               run(async()=>changeText((await api('/listen?language='+language,'POST')).text))
             }}>Transcribe locally</button>
           </div>}
-          <span>{speech?'Use 1–60 seconds of audio or enter the lesson below. ':''}Use a separate line for each row. Add [mm:ss] to link a row to the recording.</span>
+          <span>{speech?'Use 1–60 seconds of audio or enter the lesson below. ':''}Use a separate line for each row.{clip.bytes>0 && ' Add [mm:ss] to link a row to the recording.'}</span>
           <textarea aria-label="Knitting transcript" placeholder={example} rows="9" disabled={busy} maxLength={12000} value={text} onChange={e=>changeText(e.target.value)}/>
           {!text && <button onClick={()=>changeText(example)} disabled={busy}>Try a sample scarf lesson</button>}
           <button className="cook" disabled={!text.trim()||busy} onClick={()=>{
@@ -119,7 +119,7 @@ export default function Pattern({clip}){
             {pattern.rows.map((row,i)=><div className="step" key={i}>
               <div className="tools">
                 <input aria-label={'Row label '+(i+1)} value={row.label} onChange={e=>changeRow(i,{label:e.target.value})}/>
-                {row.start!=null && <button className="replay" onClick={()=>{
+                {clip.bytes>0 && row.start!=null && <button className="replay" onClick={()=>{
                   player.current.currentTime=row.start
                   player.current.play().catch(()=>setError('Use the player to replay the source.'))
                 }}><Play size={12}/> {row.start}s</button>}
@@ -139,7 +139,7 @@ export default function Pattern({clip}){
             {pattern.text!==text && <span>Rebuild to use your edited transcript.</span>}
             <button className="cook" disabled={pattern.text!==text} onClick={()=>run(async()=>{
               setChecks(await api('','PUT',pattern))
-              setStatus('Draft saved locally')
+              setStatus('Draft saved locally');onSaved()
             })}>Save pattern draft</button>
           </fieldset>}
         </div>

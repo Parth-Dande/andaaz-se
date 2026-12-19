@@ -1,19 +1,22 @@
-import Story from "./Story"
-import Pattern from "./Pattern"
-import Recipe from "./Recipe"
+import Story from './Story'
+import Pattern from './Pattern'
+import Recipe from './Recipe'
+import Recorder from './Recorder'
+import Illustration from './Illustration'
 import {Transcript} from './Transcript'
 import React, {useState, useEffect, useRef} from 'react'
 import {createRoot} from 'react-dom/client'
-import {CookingPot, Spool, BookOpen, Upload, Trash2, AudioLines, LockKeyhole, ArrowRight, Library} from 'lucide-react'
+import {CookingPot, Spool, BookOpen, Upload, Trash2, AudioLines, LockKeyhole, ArrowRight, Search, Check} from 'lucide-react'
 import './style.css'
+import './library.css'
 
 const kinds = [
-  ['Rasoi','Recipes', CookingPot, 'Dadi’s gajar ka halwa'],
-  ['Bunaai','Knitting', Spool, 'Nani’s first scarf'],
-  ['Kahaani','Stories', BookOpen, 'Our winter in Shimla']
+  ['Rasoi','Recipes', CookingPot, 'Dadi’s gajar ka halwa','tea','Winter halwa'],
+  ['Bunaai','Knitting', Spool, 'Nani’s first scarf','yarn','Red scarf'],
+  ['Kahaani','Stories', BookOpen, 'Our winter in Shimla','stars','First snow']
 ]
 async function request(path='',options) {
-  const res = await fetch('/api/clips'+path, options)
+  const res = await fetch('/api/'+path, options)
   if(!res.ok) {
     const data = await res.json().catch(()=>({}))
     throw Error(typeof data.detail==='string'?data.detail:'Could not complete the request. Try again.')
@@ -22,69 +25,113 @@ async function request(path='',options) {
 }
 function App(){
   const [cloud,setCloud]=useState({enabled:false})
-  useEffect(()=>{fetch('/api/cloud').then(r=>r.json()).then(setCloud).catch(()=>report('Cloud settings unavailable.'))},[])
   const [mode,choose]=useState('Rasoi')
   const [clips,setClips]=useState([])
   const [file,setFile]=useState(null)
   const [busy,setBusy]=useState(false)
+  const [recording,setRecording]=useState(false)
   const [error,report]=useState('')
+  const [query,search]=useState('')
+  const [launch,setLaunch]=useState(null)
+  const [preview,setPreview]=useState('')
   const input=useRef()
-  async function refresh(){setClips(await request())}
-  useEffect(()=>{refresh().catch(e=>report(e.message))},[])
-  async function change(event,id){
+  const disabled=busy||recording
+  async function refresh(){setClips(await request('clips'))}
+  useEffect(()=>{
+    request('cloud').then(setCloud).catch(()=>report('Cloud settings unavailable.'))
+    refresh().catch(e=>report(e.message))
+  },[])
+  useEffect(()=>{
+    if(!file){setPreview('');return}
+    const url=URL.createObjectURL(file)
+    setPreview(url)
+    return ()=>URL.revokeObjectURL(url)
+  },[file])
+  useEffect(()=>{
+    if(launch){
+      const el=document.getElementById(launch)
+      el?.querySelector('.launch')?.click()
+      setLaunch(null)
+    }
+  },[launch,clips])
+  async function change(event,id,sample){
     event.preventDefault()
-    if(id && !confirm('Delete this recording from your local library?')) return
+    if(id && !confirm('Delete this item and all its saved drafts from this computer?')) return
     const form=event.currentTarget
     setBusy(true)
     report('')
     try{
-      if(id) await request('/'+id,{method:'DELETE'})
-      else {
+      let result
+      if(id) await request('clips/'+id,{method:'DELETE'})
+      else if(sample) result=await request('samples/'+sample,{method:'POST'})
+      else{
         if(!file || !file.size || file.size>52428800) throw Error('Choose a non-empty recording up to 50 MB.')
         const body=new FormData(form)
         body.set('mode',mode)
         body.set('file',file)
-        await request('',{method:'POST',body})
+        result=await request('clips',{method:'POST',body})
         form.reset()
         setFile(null)
       }
       await refresh()
-    } catch(e){report(e.message)} finally {setBusy(false)}
+      if(result){search('');setLaunch(result.id)}
+    }catch(e){report(e.message)}finally{setBusy(false)}
   }
+  const matches=c=>(c.title+' '+c.mode).toLowerCase().includes(query.toLowerCase().trim())
+  const onSaved=()=>refresh().catch(e=>report(e.message))
   return <>
-    <header><strong><AudioLines/> Andaaz <i>Se</i></strong><small><LockKeyhole size={15}/> {cloud.enabled?'Local library · AWS enabled':'Local storage'}</small></header>
+    <header><strong><AudioLines/> Andaaz <i>Se</i></strong><small><LockKeyhole size={15}/> {cloud.enabled?'Local library · AWS enabled':'On this computer'}</small></header>
     <main>
-      <section><b>THE FAMILY ARCHIVE</b>
-      <h1>Keep their <i>voice.</i></h1>
-      <p>Save a winter recipe, a knitting lesson or a family story in their own words.</p></section>
+      <section className="winter">
+        <div><b>THE FAMILY ARCHIVE</b>
+          <h1>Keep their <i>voice.</i></h1>
+          <p>Turn a family recording into a recipe, a knitting pattern or an illustrated storybook.</p>
+        </div>
+        <Illustration scene="snow"/>
+      </section>
       <div className="columns">
         <form onSubmit={e=>change(e)}>
           <h2>New recording</h2>
           <div className="tabs">{kinds.map(([name,label,Icon])=>
-            <button type="button" key={name} aria-pressed={mode===name} onClick={()=>choose(name)}>
+            <button type="button" key={name} disabled={disabled} aria-pressed={mode===name} onClick={()=>choose(name)}>
               <Icon/>{name}<span>{label}</span>
             </button>)}</div>
           <label htmlFor="title">Recording title</label>
           <input id="title" name="title" maxLength="80" required placeholder={kinds.find(k=>k[0]===mode)[3]}/>
-          <input type="file" hidden ref={input} accept=".wav,.m4a,.mp3,.mp4,.webm" onChange={e=>setFile(e.target.files[0])}/>
-          <button type="button" className="drop" onClick={()=>input.current.click()}
-            onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();setFile(e.dataTransfer.files[0])}}>
+          <input type="file" hidden ref={input} accept=".wav,.m4a,.mp3,.mp4,.webm" onChange={e=>{if(e.target.files[0])setFile(e.target.files[0]);e.target.value=''}}/>
+          <button type="button" className="drop" disabled={disabled} onClick={()=>input.current.click()}
+            onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!disabled)setFile(e.dataTransfer.files[0])}}>
             <Upload/>{file?file.name:'Choose a file or drop it here'}
-            <span>{file?'Click to replace':'WAV, MP3, M4A, MP4 or WebM · Up to 50 MB'}</span>
+            <span>{file?'Choose another file':'WAV, MP3, M4A, MP4 or WebM · Up to 50 MB'}</span>
           </button>
+          {preview && React.createElement(file?.type.startsWith('video')?'video':'audio',{src:preview,controls:true,className:'preview'})}
+          <Recorder onFile={setFile} onBusy={setRecording} report={report} disabled={disabled}/>
+          <span>Record with permission. Use 1–60 seconds for local transcription.</span>
           {error && <p role="alert">{error}</p>}
-          <button className="save" disabled={busy||!file}>{busy?'Updating…':'Save recording'} <ArrowRight size={18}/></button>
+          <button className="save" disabled={disabled||!file}>{busy?'Updating…':'Save & open'} <ArrowRight size={18}/></button>
         </form>
-        <article><h2>Family library <small>{clips.length}</small></h2>
-          {clips.length===0 && <div className="empty"><Library size={42} strokeWidth={1.3}/><h3>Your first recording goes here</h3><p>Once saved, you can replay it on this computer.</p></div>}
-          {clips.map(c=><div className="clip" key={c.id}>
-            <button aria-label={'Delete '+c.title} disabled={busy} onClick={e=>change(e,c.id)}><Trash2 size={18}/></button>
-            <b>{c.mode}</b><h3>{c.title}</h3>
-            {React.createElement(c.mime.startsWith('video')?'video':'audio',{controls:true,preload:'metadata',src:'/api/clips/'+c.id})}
-            <Transcript clip={c} cloud={cloud} refresh={refresh}/>
-            {c.mode==="Rasoi" && <Recipe clip={c}/>}
-            {c.mode==="Bunaai" && <Pattern clip={c}/>}
-            <Story clip={c}/>
+        <article>
+          <h2>Family library <small>{clips.length}</small></h2>
+          <div className="examples">
+            <label>Try a text example</label>
+            <div>{kinds.map(([name,,, ,scene,title])=>
+              <button key={name} disabled={disabled} onClick={e=>change(e,null,name)}>
+                <Illustration scene={scene}/>{title}<span>{name}</span>
+              </button>)}</div>
+          </div>
+          {clips.length===0?<div className="first"><BookOpen/><h3>Start with a family memory</h3><span>Save a recording or try an example above. Your work will appear here.</span></div>:
+          <div className="search"><Search size={16}/><input aria-label="Search library" placeholder="Search by title or collection" value={query} onChange={e=>search(e.target.value)}/></div>}
+          {clips.length>0 && !clips.some(matches) && <p>No matching recordings or examples.</p>}
+          {clips.map(c=><div className="clip" id={c.id} hidden={!matches(c)} key={c.id}>
+            <button aria-label={'Delete '+c.title} disabled={disabled} onClick={e=>change(e,c.id)}><Trash2 size={18}/></button>
+            <b>{c.mode}{c.bytes===0?' · Example':''}</b><h3>{c.title}</h3>
+            <div className="savedList">{[['recipe_saved','Recipe'],['pattern_saved','Pattern'],['book_saved','Book']].map(([field,label])=>
+              c[field]?<small key={field}><Check size={14}/>{label} saved</small>:null)}</div>
+            {c.bytes>0 && React.createElement(c.mime.startsWith('video')?'video':'audio',{controls:true,preload:'metadata',src:'/api/clips/'+c.id})}
+            {c.bytes>0 && (cloud.enabled||c.state) && <Transcript clip={c} cloud={cloud} refresh={refresh}/>}
+            {c.mode==='Rasoi' && <Recipe clip={c} onSaved={onSaved}/>}
+            {c.mode==='Bunaai' && <Pattern clip={c} onSaved={onSaved}/>}
+            <Story clip={c} onSaved={onSaved}/>
           </div>)}
         </article>
       </div>

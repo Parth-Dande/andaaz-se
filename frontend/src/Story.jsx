@@ -17,7 +17,7 @@ function Sheet({book,index,base}){
   </section>
 }
 
-export default function Story({clip}){
+export default function Story({clip,onSaved}){
   const dialog=useRef()
   const player=useRef()
   const printRoot=useRef()
@@ -66,27 +66,27 @@ export default function Story({clip}){
   }
   async function pickFrame(){
     const time=Math.floor(player.current.currentTime*1000)/1000
-    player.current.pause()
+    player.current?.pause()
     const res=await fetch(base+'/frame?at='+time)
     if(!res.ok) throw Error('No frame here. Try an earlier moment or a drawn scene.')
     patch({scene:'frame',frame:time})
   }
   async function print(){
-    player.current.pause()
+    player.current?.pause()
     await Promise.all([...printRoot.current.querySelectorAll('img')].map(img=>img.decode()))
     window.print()
   }
   const incomplete=busy||changed||!book?.title.trim()||book?.pages.some(p=>!p.body.trim())
   return <div className="rasoi kahaani">
-    <button className="cook" onClick={open}><BookOpen size={17}/> {clip.mode==='Kahaani'?'Open storybook':'Make a storybook'}</button>
-    <dialog ref={dialog} aria-label="Kahaani storybook" onClose={()=>{player.current.pause();show(false)}}>
+    <button className="cook launch" onClick={open}><BookOpen size={17}/> {clip.mode==='Kahaani'||clip.book_saved?'Open storybook':'Make a storybook'}</button>
+    <dialog ref={dialog} aria-label="Kahaani storybook" onClose={()=>{player.current?.pause();show(false)}}>
       <div className="recipeHead"><b>Kahaani</b><span role="status">{busy?'Working locally…':status}</span>
         <button aria-label="Close storybook" onClick={()=>dialog.current.close()}><X size={18}/></button></div>
       <h2>{clip.title}</h2>
       <fieldset disabled={busy} className="recipeGrid">
         <div>
-          {React.createElement(video?'video':'audio',{src:base,controls:true,preload:'none',ref:player})}
-          <h3>Family recording</h3>
+          {clip.bytes===0?<span className="exampleTag">Text example · No recording</span>:React.createElement(video?'video':'audio',{src:base,controls:true,preload:'none',ref:player})}
+          <h3>{clip.bytes?'Family recording':'Family story'}</h3>
           {speech && <div className="tools">
             <select aria-label="Story language" value={lang} onChange={e=>language(e.target.value)}>
               <option value="en">English</option><option value="hi">Hindi</option><option value="auto">Detect language</option>
@@ -96,7 +96,7 @@ export default function Story({clip}){
               run(async()=>editText((await api('/listen?language='+lang,'POST')).text))
             }}>Transcribe locally</button>
           </div>}
-          <span>{speech?'Use 1–60 seconds of audio or type a memory. ':''}Check names and quotes. Add [mm:ss] before a line to link it to the recording.</span>
+          <span>{speech?'Use 1–60 seconds of audio or type a memory. ':''}Check names and quotes.{clip.bytes>0 && ' Add [mm:ss] before a line to link it to the recording.'}</span>
           <textarea aria-label="Story transcript" dir="auto" rows={7} maxLength={12000} placeholder={example} value={text} onChange={e=>editText(e.target.value)}/>
           <button disabled={!text.trim()} className="cook" onClick={()=>{
             if(book && !confirm('Rebuild all three pages? This replaces the current page edits and illustrations.')) return
@@ -105,7 +105,7 @@ export default function Story({clip}){
           {book && <>
             <h3>Page {index+1} source</h3>
             <blockquote dir="auto">“{page.quote}”</blockquote>
-            {page.start!=null && <button onClick={()=>{
+            {clip.bytes>0 && page.start!=null && <button onClick={()=>{
               player.current.currentTime=page.start
               player.current.play().catch(()=>report('Press play to hear the recording.'))
             }}><Play size={12}/> Replay at {page.start}s</button>}
@@ -128,7 +128,7 @@ export default function Story({clip}){
             <label className="retelling"><input type="checkbox" checked={page.fictional} onChange={e=>patch({fictional:e.target.checked})}/> Mark this page as a fictional retelling</label>
             {changed && <span>Rebuild the book to apply transcript changes.</span>}
             <div className="tools"><button disabled={incomplete} className="cook" onClick={()=>run(async()=>{
-              await api('','PUT',book);setStatus('Book saved locally')
+              await api('','PUT',book);setStatus('Book saved locally');onSaved()
             })}>Save book</button>
             <button className="cook" disabled={incomplete} onClick={()=>run(print)}><Printer size={16}/> Print / PDF</button></div>
             <button disabled={incomplete} onClick={()=>run(()=>standalone(printRoot.current,book.title))}>Download offline book (.html)</button>

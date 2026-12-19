@@ -4,6 +4,14 @@ A family archive for winter recipes, knitting lessons and stories. Built for Win
 
 **Phase 3 • Offline Rasoi** turns a recording into an editable recipe. Upload a Rasoi clip, choose **Open recipe**, then transcribe locally or paste instructions. Review measurements, cooking cues and source frames before saving. **Phase 4 • Offline Bunaai** turns spoken knitting lessons into editable rows with stitch-count checks. **Phase 5 • Offline Kahaani** turns a family memory into a three-page illustrated storybook. [AWS transcription](docs/aws.md) is optional and disabled unless configured.
 
+## Try it in a minute
+
+Once the app is running, choose **Winter halwa**, **Red scarf** or **First snow** in the family library. Each opens an editable text example without needing credentials, a model download or a microphone. Try changing seven scarf repeats to six. Saved examples reopen with your edits.
+
+To use a personal recording, choose a collection, enter a title and upload media or click **Record a voice note**. Recording requires browser permission and stops automatically after about 59 seconds. Listen to the preview and choose **Save & open**. Search the library by title or collection. Deleting an item removes all its local drafts.
+
+[Demo script and checklist](docs/demo.md) · [Submission draft](docs/submission.md) · [Optional AWS setup](docs/aws.md)
+
 ## Run locally
 
 Use Node 22.12+ and Python 3.13 (recommended for local speech). From the repository root on macOS or Linux run
@@ -15,7 +23,7 @@ python3 -m venv .venv
 .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8146
 ```
 
-Open http://127.0.0.1:8146. Rebuild the frontend after edits. Run tests with `.venv/bin/python -m unittest -v`. Run the standalone book export test with `(cd frontend && npm test)`. Backend tests use temporary media files.
+Open http://127.0.0.1:8146. Rebuild the frontend after edits. Run tests with `.venv/bin/python -m unittest -v`. Run the frontend tests with `(cd frontend && npm test)`. Backend tests use temporary media files.
 
 The app accepts WAV, MP3, M4A, MP4 and WebM files up to 50 MiB. It checks file headers. Playback depends on browser codec support. Use trusted clips with consent. Local files and the SQLite index live in the ignored .data directory. This single-user prototype has no accounts or encryption at rest. Keep it on loopback. Local mode needs no cloud credentials. Cloud tests use simulated AWS responses.
 

@@ -96,8 +96,12 @@ def install_stories(app, connect, folder):
                     if other:
                         source = json.loads(other[0])['text']
                         break
+        with connect() as db:
+            sample = db.execute('SELECT source FROM samples WHERE clip=?',(uid,)).fetchone()
+        if not source and sample:
+            source = sample[0]
         return dict(draft=json.loads(row[0]) if row else None,
-                    speech=speech_available(), source=source)
+                    speech=not sample and speech_available(), source=source)
 
     @app.post('/api/clips/{uid}/story/listen')
     def hear(uid: str, language: Literal['en','hi','auto']='en'):

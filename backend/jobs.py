@@ -41,7 +41,7 @@ def install(app, connect, folder, cloud):
         if language not in ('hi-IN', 'en-IN', 'en-US'):
             raise HTTPException(400, 'Unsupported language.')
         with lock, connect() as db:
-            if not db.execute('SELECT id FROM clips WHERE id=?', (uid,)).fetchone():
+            if not db.execute('SELECT id FROM clips WHERE id=? AND bytes>0', (uid,)).fetchone():
                 raise HTTPException(404)
             job = db.execute('SELECT * FROM jobs WHERE clip=?', (uid,)).fetchone()
             if job and job['state'] != 'FAILED':

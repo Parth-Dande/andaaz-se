@@ -6,6 +6,7 @@ from .cloud import Cloud
 from .jobs import install
 from .knitting import install_knitting
 from .stories import install_stories
+from .samples import install_samples
 from .recipes import install_recipes
 import sqlite3
 from pathlib import Path
@@ -66,7 +67,10 @@ def create_app(folder, cloud=None):
     @app.get('/api/clips')
     def library():
         with connect() as db:
-            rows = db.execute('''SELECT clips.*, jobs.language, jobs.state, jobs.result
+            rows = db.execute('''SELECT clips.*, jobs.language, jobs.state, jobs.result,
+                EXISTS(SELECT 1 FROM recipes WHERE clip=clips.id) AS recipe_saved,
+                EXISTS(SELECT 1 FROM patterns WHERE clip=clips.id) AS pattern_saved,
+                EXISTS(SELECT 1 FROM stories WHERE clip=clips.id) AS book_saved
                 FROM clips LEFT JOIN jobs ON jobs.clip=clips.id ORDER BY clips.rowid DESC''')
             return [dict(row, result=json.loads(row['result']) if row['result'] else None)
                     for row in rows]
@@ -79,6 +83,8 @@ def create_app(folder, cloud=None):
         if not file.size or file.size > LIMIT:
             raise HTTPException(413, 'Choose a non-empty recording up to 50 MB.')
         mime = media_type(file.file.read(128))
+        if mime in ('video/webm', 'video/mp4') and (file.content_type or '').startswith('audio/'):
+            mime = mime.replace('video/', 'audio/')
         file.file.seek(0)
         uid = uuid4().hex
         target = folder / uid
@@ -106,6 +112,7 @@ def create_app(folder, cloud=None):
     install_recipes(app, connect, folder)
     install_knitting(app, connect, folder)
     install_stories(app, connect, folder)
+    install_samples(app, connect)
 
     dist = ROOT / 'frontend/dist'
     if dist.exists():

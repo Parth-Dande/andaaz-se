@@ -1,7 +1,7 @@
 import React, {useState, useRef} from 'react'
 import {CookingPot, Play, X} from 'lucide-react'
 
-export default function Recipe({clip}) {
+export default function Recipe({clip,onSaved}) {
   const dialog=useRef()
   const player=useRef()
   const [speech,setSpeech]=useState(false)
@@ -56,16 +56,16 @@ export default function Recipe({clip}) {
     player.current.play().catch(()=>setError('Use the player to replay this clip.'))
   }
   function replay(step){
-    return step?.start!=null && <button className="replay" onClick={()=>jump(step.start)}><Play size={13}/>{step.start}s</button>
+    return clip.bytes>0 && step?.start!=null && <button className="replay" onClick={()=>jump(step.start)}><Play size={13}/>{step.start}s</button>
   }
   return <div className="rasoi">
-    <button className="cook" onClick={open}><CookingPot size={17}/> Open recipe</button>
-    <dialog ref={dialog} onClose={()=>player.current.pause()} aria-label="Recipe editor">
+    <button className="cook launch" onClick={open}><CookingPot size={17}/> Open recipe</button>
+    <dialog ref={dialog} onClose={()=>player.current?.pause()} aria-label="Recipe editor">
       <div className="recipeHead"><b>Rasoi · On this computer</b><button aria-label="Close recipe" onClick={()=>dialog.current.close()}><X size={18}/></button></div>
       <h2>{clip.title}</h2>
       <div className="recipeGrid">
         <div>
-          {React.createElement(video?'video':'audio',{ref:player,controls:true,preload:'metadata',src:base})}
+          {clip.bytes===0?<span className="exampleTag">Text example · No recording</span>:React.createElement(video?'video':'audio',{ref:player,controls:true,preload:'metadata',src:base})}
           {video && time!=null && <div key={time}>
             <span>Nearby frames · Choose one to replay</span>
             <div className="frames">{[...new Set([Math.max(0,time-1),time,time+1])].map(t=>
@@ -83,7 +83,7 @@ export default function Recipe({clip}) {
               run(async()=>{setText((await api('/listen?language='+language,'POST')).text);setDirty(true);setSaved(false)})
             }}>Transcribe locally</button>
           </div>}
-          <span>{speech?'Whisper works with 1–60 seconds of audio. ':''}Type or paste one instruction per line. Optional times like [00:04] link to the recording.</span>
+          <span>{speech?'Whisper works with 1–60 seconds of audio. ':''}Type or paste one instruction per line.{clip.bytes>0 && ' Optional times like [00:04] link to the recording.'}</span>
           <textarea aria-label="Transcript" rows="8" maxLength={12000} disabled={busy} value={text}
             onChange={e=>{setText(e.target.value);setDirty(true);setSaved(false)}}
             placeholder={'[00:00] Grate 500 g carrots.\n[00:04] Add thoda sa ghee.\n[00:08] Stir until golden brown.'}/>
@@ -97,7 +97,7 @@ export default function Recipe({clip}) {
           <h3>2. Check the recipe</h3>
           {!draft?<p>Make a draft to review ingredients, missing amounts and cooking cues.</p>:<>
             <b>Ingredients</b>
-            <span>{unknown?unknown+' amounts to check. Replay the source before filling them in.':'Review all measurements before cooking.'}</span>
+            <span>{unknown?unknown+(unknown===1?' amount':' amounts')+' to check. '+(clip.bytes?'Replay the source before filling them in.':'Leave unknown quantities blank.'):'Review all measurements before cooking.'}</span>
             {draft.ingredients.map((item,i)=><div key={i} className="ingredient">
               <input aria-label={'Ingredient '+(i+1)} placeholder="Ingredient" value={item.name} onChange={e=>setRow('ingredients',i,{name:e.target.value})}/>
               <input aria-label={'Amount for '+item.name} placeholder="How much?" value={item.amount} onChange={e=>setRow('ingredients',i,{amount:e.target.value})}/>
@@ -113,7 +113,7 @@ export default function Recipe({clip}) {
             </div>)}
             {draft.text!==text && <span>Transcript changed. Rebuild to update the recipe.</span>}
             <button className="cook" disabled={busy||draft.text!==text} onClick={()=>run(async()=>{
-              await api('/recipe','PUT',draft);setSaved(true);setDirty(false)
+              await api('/recipe','PUT',draft);setSaved(true);setDirty(false);onSaved()
             })}>Save recipe</button>
             {saved && <span role="status">Saved on this computer.</span>}
           </>}
