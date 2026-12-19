@@ -14,11 +14,11 @@ A cooking or knitting lesson can also become a storybook. Both drafts stay conne
 
 React and FastAPI provide the interface and local API. SQLite stores drafts. Whisper.cpp supports local speech recognition. FFmpeg extracts audio and timestamped frames. The editors use rule-based extraction, stitch arithmetic and original SVG illustrations. A local frame comparison highlights nearby movement. A person interprets the gesture, pins a useful moment and checks transcription errors. Guided modes show one cooking step or knitting row at a time.
 
-The optional Boto3 integration stages short audio clips in private Amazon S3 storage, requests Amazon Transcribe batch jobs and imports word times for replay. The offline build was tested with simulated AWS responses. Live AWS processing, costs and cleanup remain unverified. See the [setup guide](aws.md).
+The optional Boto3 integration stages short audio clips in private Amazon S3 storage, requests Amazon Transcribe batch jobs and imports word times for replay. We verified live S3 uploads, Amazon Transcribe word timestamps, local draft persistence and removal of temporary objects and jobs for three synthetic English recordings in Mumbai. [Test results](live-results.md) include observed recognition errors. Final billed costs remain unconfirmed. See the [setup guide](aws.md).
 
 ## Verification and credits
 
-The offline checks cover 28 backend and four frontend tests. The microphone test uses a simulated device. The three interactive text examples exercise the editors without private family recordings.
+The offline checks cover 32 backend and four frontend tests. The microphone test uses a simulated device. The three interactive text examples exercise the editors without private family recordings.
 
 OpenAI Codex assisted with planning, code, tests and documentation. [React](https://react.dev/), [Vite](https://vite.dev/), [Lucide](https://lucide.dev/license), [FastAPI](https://fastapi.tiangolo.com/), [Boto3](https://github.com/boto/boto3), [pywhispercpp](https://github.com/absadiki/pywhispercpp), [Whisper](https://github.com/openai/whisper) and [FFmpeg](https://ffmpeg.org/legal.html) are credited alongside the repository dependency manifests. The three sample transcripts are illustrative examples.
 

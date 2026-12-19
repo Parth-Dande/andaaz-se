@@ -110,6 +110,17 @@ class Cloud:
                                   Key=f'jobs/{name}.json')['Body']
         return parse_result(json.loads(body.read()))
 
+    def remove_write_check(self):
+        opts = dict(Bucket=self.bucket, ExpectedBucketOwner=self.owner,
+                    Key='jobs/.write_access_check_file.temp')
+        try:
+            obj = self.s3.head_object(**opts)
+            if obj['ContentLength'] == 0:
+                self.s3.delete_object(**opts, IfMatch=obj['ETag'])
+        except ClientError as exc:
+            if exc.response['Error']['Code'] not in ('404', 'NoSuchKey'):
+                raise
+
     def cleanup(self, name):
         state = self.status(name)
         if state in ('IN_PROGRESS', 'QUEUED'):
@@ -117,6 +128,8 @@ class Cloud:
         for suffix in ('wav', 'json'):
             self.s3.delete_object(Bucket=self.bucket, ExpectedBucketOwner=self.owner,
                                   Key=f'jobs/{name}.{suffix}')
+        if self.trial:
+            self.remove_write_check()
         if state != 'MISSING':
             self.transcribe.delete_transcription_job(TranscriptionJobName=name)
 

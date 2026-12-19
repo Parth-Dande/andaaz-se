@@ -44,7 +44,7 @@ The provisioning identity needs S3 CreateBucket, PutBucketPublicAccessBlock and 
 
 ## Trial workflow
 
-Use the guarded launcher for a Free account. The manual environment variable instructions above are a separate path without the trial guard. The guarded launcher checks caller identity and the Free Tier plan before setup and again before every new upload. It stops on an inactive, expired, unverifiable or paid plan, or a balance below the app's USD 1 reserve. The reserve is a precaution, not an AWS spending limit. No account upgrade is performed. AWS controls which services your plan allows.
+Use the guarded launcher for an active Free plan or a paid plan with qualifying promotional credits. The manual environment variable instructions above are a separate path without the trial guard. The guarded launcher checks caller identity and the Free Tier plan before setup and again before every new upload. It stops on inactive or unverifiable plans and requires at least USD 1 in reported credit. For a paid plan it also checks billing:GetCredits for at least USD 1 in enabled, unexpired USD promotions explicitly listing both Amazon Simple Storage Service and Amazon Transcribe. Billing data can lag and this check cannot guarantee zero charges. The reserve is a precaution, not an AWS spending limit. No account upgrade is performed. AWS controls which services your plan allows.
 
 Run from the repository root after installing dependencies. Set PYTHON to the virtual environment's Python executable if needed.
 
@@ -55,7 +55,7 @@ aws login --profile "$AWS_PROFILE" --region "$AWS_REGION"
 .venv/bin/python -m backend.trial --setup
 ```
 
-The first Python command is read-only. Setup reuses a dedicated bucket recorded under the ignored .data/aws-local.json file. It requires the provisioning and runtime permissions above, plus freetier:GetAccountPlanState. Keep the configuration local. For the verification step allow s3:ListBucket on this dedicated bucket so HEAD on a deleted object can return 404.
+If the SDK reports ExpiredToken, refresh the CLI session with `aws sts get-caller-identity --query Account` in a private terminal or sign in again. Restart the guarded app afterward. Use a scoped identity for regular operation. The first Python command is read-only. Setup reuses a dedicated bucket recorded under the ignored .data/aws-local.json file. It requires the provisioning and runtime permissions above, plus freetier:GetAccountPlanState and, on paid plans, billing:GetCredits. Keep the configuration local. For marker cleanup and live verification allow s3:ListBucket on this dedicated bucket so HEAD on a deleted object can return 404.
 
 ### Live end-to-end test
 

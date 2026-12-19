@@ -49,6 +49,7 @@ class Ingredient(BaseModel):
 
 
 class Step(BaseModel):
+    review_ingredient: bool = False
     pinned: Optional[float] = Field(None, ge=0, le=86400)
     text: str = Field(max_length=1000)
     cue: str = Field(max_length=1000)
@@ -89,7 +90,9 @@ def extract(text):
             if len(steps) >= 200 or len(phrase) > 1000 or (start is not None and start > 86400):
                 raise HTTPException(422, 'Use up to 200 short steps and timestamps under 24 hours.')
             cue = CUE.search(phrase)
-            steps.append(dict(text=phrase, pinned=None, start=start, cue=cue[0] if cue else ''))
+            uncertain = bool(VAGUE.search(phrase) and not MATCH.search(phrase))
+            steps.append(dict(text=phrase, pinned=None, start=start, cue=cue[0] if cue else '',
+                              review_ingredient=uncertain))
             prev = 0
             for match in MATCH.finditer(phrase):
                 name = next(n for n, pattern in INGREDIENTS.items() if re.fullmatch(pattern, match[0], re.I))

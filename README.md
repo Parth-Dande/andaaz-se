@@ -39,7 +39,7 @@ python3 -m venv .venv
 
 Open http://127.0.0.1:8146. Rebuild the frontend after edits. Run tests with `.venv/bin/python -m unittest -v`. Run the frontend tests with `(cd frontend && npm test)`. Backend tests use temporary media files.
 
-The app accepts WAV, MP3, M4A, MP4 and WebM files up to 50 MiB. It checks file headers. Playback depends on browser codec support. Use trusted clips with consent. Local files and the SQLite index live in the ignored .data directory. This single-user prototype has no accounts or encryption at rest. Keep it on loopback. Local mode needs no cloud credentials. Cloud tests use simulated AWS responses.
+The app accepts WAV, MP3, M4A, MP4 and WebM files up to 50 MiB. It checks file headers. Playback depends on browser codec support. Use trusted clips with consent. Local files and the SQLite index live in the ignored .data directory. This single-user prototype has no accounts or encryption at rest. Keep it on loopback. Local mode needs no cloud credentials. The automated suite simulates AWS. The [live checks](docs/live-results.md) separately exercised S3 and Transcribe.
 
 ## Offline recipe walkthrough
 
@@ -106,7 +106,7 @@ Example transcript
 | Phase | Deliverable | Completion test |
 |---|---|---|
 | 1 • Complete | Local library with React, FastAPI and SQLite | Upload to all three collections, reload, seek and delete |
-| 2 • Implemented, live verification pending | Private S3 and Transcribe | Check credit balance and service access, transcribe one consented short clip and replay a timestamp. Show job errors and clean up cloud copies. |
+| 2 • Live S3 and Transcribe verified | Private S3 and Transcribe | Check credit balance and service access, transcribe one consented short clip and replay a timestamp. Show job errors and clean up cloud copies. |
 | 3 • Local implementation | Rasoi with Whisper, rule-based extraction and FFmpeg | Match “thoda sa” to nearby frames, keep unknown amounts blank and save a confirmed correction in the recipe. |
 | 4 • Local implementation | Bunaai with Whisper and stitch arithmetic | Extract spoken stitch counts and catch seven four-stitch repeats when only 24 working stitches fit. |
 | 5 • Local implementation | Kahaani with local illustrations and frame selection | Turn one recording into three illustrated pages with traceable quotes, selected frames and print export. |

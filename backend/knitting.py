@@ -30,7 +30,7 @@ NUMBERS = dict(zip('zero one two three four five six seven eight nine ten eleven
 NUMBERS.update(dict(zip('twenty thirty forty fifty sixty seventy eighty ninety'.split(), range(20,100,10))))
 NUMBERS.update({'ek':1,'do':2,'teen':3,'chaar':4,'paanch':5,'chhe':6,'saat':7,'एक':1,'दो':2,'तीन':3,'चार':4,'छह':6,'सात':7,'छब्बीस':26})
 NUMBER = re.compile(r'(?<![\w\u0900-\u097f])('+'|'.join(NUMBERS)+r')(?![\w\u0900-\u097f])')
-REPEAT = re.compile(r'(?:repeat(?: this)?\s*)?(\d+)\s*(?:times?|repeats?|baar|बार)|[×x]\s*(\d+)\b')
+REPEAT = re.compile(r'(?:repeat(?: this)?\s*)?(\d+)\s*(?:times?|repeats?\b(?!\s*\d)|baar|बार)|[×x]\s*(\d+)\b')
 ROW = re.compile(r'(?:rows?|rounds?|salai|सलाई)\s*(\d+)(?:\s*(?:to|through|[-–])\s*(\d+))?\s*[:.,-]?\s*')
 
 
@@ -41,6 +41,8 @@ def normalize(text):
 
 
 def notation(text):
+    # Speech recognition frequently spells "purl two" as "pearl 2".
+    text = re.sub(r'\bpearl(?=\s*\d+\b)', 'purl', text)
     text = re.sub(r'knit\s*2\s*together', 'k2tog', text)
     text = re.sub(r'yarn over', 'yo', text)
     text = re.sub(r'(\d+)\s*(seedha|sidha|सीध[ेा])',r'k\1',text)

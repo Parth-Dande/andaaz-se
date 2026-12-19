@@ -14,6 +14,22 @@ from .cloud import Cloud, REGION, provision
 CONFIG = Path(__file__).resolve().parents[1] / '.data/aws-local.json'
 
 
+def eligible_promotions(session, owner, now):
+    """Only count active USD promotions explicitly covering both services."""
+    records = session.client('billing', region_name='us-east-1').get_credits(
+        accountId=owner, startDate=now.replace(day=1, hour=0, minute=0, second=0, microsecond=0))
+    required = {'Amazon Simple Storage Service', 'Amazon Transcribe'}
+    available = Decimal(0)
+    for item in records.get('credits', []):
+        amount = item.get('remainingAmount', {})
+        if (item.get('creditType') == 'Promotion' and item.get('creditStatus') == 'ENABLED'
+                and item.get('startDate', now) <= now < item.get('endDate', now)
+                and required.issubset(item.get('applicableProductNames', []))
+                and amount.get('currencyCode') == 'USD'):
+            available += Decimal(amount.get('currencyAmount', '0'))
+    return available
+
+
 def check_trial(session, display=True):
     owner = session.client('sts', region_name=REGION).get_caller_identity()['Account']
     plan = session.client('freetier', region_name='us-east-1').get_account_plan_state()
@@ -25,10 +41,14 @@ def check_trial(session, display=True):
     if display:
         print('Plan:', plan.get('accountPlanType'), plan.get('accountPlanStatus'),
           'Balance:', balance, funds.get('unit'), 'Expires:', expires)
-    if (plan.get('accountPlanType') != 'FREE' or plan.get('accountPlanStatus') != 'ACTIVE'
-            or funds.get('unit') != 'USD' or balance < 1 or not expires
-            or expires <= datetime.now(timezone.utc)):
-        raise RuntimeError('Active Free plan and USD 1 reserve not verified. No resources created.')
+    now = datetime.now(timezone.utc)
+    if plan.get('accountPlanStatus') != 'ACTIVE' or funds.get('unit') != 'USD' or balance < 1:
+        raise RuntimeError('Active account with USD 1 reserve not verified.')
+    if plan.get('accountPlanType') == 'PAID':
+        if eligible_promotions(session, owner, now) < 1:
+            raise RuntimeError('Insufficient verified S3 and Transcribe promotional credits.')
+    elif plan.get('accountPlanType') != 'FREE' or not expires or expires <= now:
+        raise RuntimeError('Active Free plan or eligible promotions not verified.')
     return owner
 
 

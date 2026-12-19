@@ -20,6 +20,7 @@ class TrialTests(unittest.TestCase):
     def test_trial_guard(self):
         session=Mock()
         client=session.client.return_value
+        client.get_credits.return_value={'credits':[]}
         client.get_caller_identity.return_value={'Account':'demo'}
         current=dict(accountId='demo', accountPlanType='FREE',accountPlanStatus='ACTIVE',
                      accountPlanRemainingCredits={'amount':2,'unit':'USD'},
@@ -68,3 +69,47 @@ class TrialTests(unittest.TestCase):
             self.assertEqual(client.get('/api/clips').json(),[])
             self.assertEqual(cloud.transcribe.start_transcription_job.call_count,3)
             self.assertEqual(cloud.s3.head_object.call_count,6)
+
+    def test_paid_plan_needs_explicit_unexpired_service_credits(self):
+        session = Mock()
+        client = session.client.return_value
+        now = datetime.now(timezone.utc)
+        client.get_caller_identity.return_value = {'Account':'test'}
+        client.get_account_plan_state.return_value = dict(
+            accountId='test', accountPlanType='PAID', accountPlanStatus='ACTIVE',
+            accountPlanRemainingCredits={'amount':50,'unit':'USD'})
+        credit = dict(creditType='Promotion', creditStatus='ENABLED',
+                      startDate=now-timedelta(days=1), endDate=now+timedelta(days=1),
+                      remainingAmount={'currencyCode':'USD','currencyAmount':'20.00'},
+                      applicableProductNames=['Amazon Simple Storage Service','Amazon Transcribe'])
+        client.get_credits.return_value = {'credits':[credit]}
+        self.assertEqual(check_trial(session,display=False),'test')
+        for change in [dict(creditStatus='DISABLED'),dict(endDate=now),
+                       dict(applicableProductNames=['Amazon Transcribe']),
+                       dict(applicableProductNames=['Amazon Simple Storage Service']),
+                       dict(remainingAmount={'currencyCode':'USD','currencyAmount':'0.50'})]:
+            client.get_credits.return_value = {'credits':[{**credit,**change}]}
+            with self.assertRaises(RuntimeError):
+                check_trial(session,display=False)
+
+    def test_unrecognized_vague_ingredient_requires_review(self):
+        from .recipes import extract
+        draft = extract('[2.24] Add a little baldeur.')
+        self.assertTrue(draft['steps'][0]['review_ingredient'])
+        self.assertEqual(draft['ingredients'], [])
+        corrected = extract('[2.24] Add a little butter.')
+        self.assertFalse(corrected['steps'][0]['review_ingredient'])
+        self.assertEqual(corrected['ingredients'][0]['name'], 'Butter')
+        self.assertEqual(corrected['ingredients'][0]['amount'], '')
+
+    def test_only_remove_empty_write_check_marker(self):
+        cloud=Cloud('demo-bucket',trial=True)
+        cloud.owner='test'
+        cloud.s3=Mock()
+        cloud.s3.head_object.return_value={'ContentLength':8,'ETag':'keep'}
+        cloud.remove_write_check()
+        cloud.s3.delete_object.assert_not_called()
+        cloud.s3.head_object.return_value={'ContentLength':0,'ETag':'empty'}
+        cloud.remove_write_check()
+        cloud.s3.delete_object.assert_called_once_with(Bucket='demo-bucket', ExpectedBucketOwner='test',
+            Key='jobs/.write_access_check_file.temp', IfMatch='empty')

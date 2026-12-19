@@ -121,6 +121,12 @@ export default function Recipe({clip,onSaved}) {
           {!draft?<p>Make a draft to review ingredients, missing amounts and cooking cues.</p>:<>
             <b>Ingredients</b>
             <span>{unknown?unknown+(unknown===1?' amount':' amounts')+' to check. '+(clip.bytes?'Replay the source before filling them in.':'Leave unknown quantities blank.'):'Review all measurements before cooking.'}</span>
+            {draft.steps.map((s,i)=>s.review_ingredient && !draft.ingredients.some(item=>item.step===i) &&
+              <div className="exampleTag" key={i}>
+                Check step {i+1}. No ingredient recognized in “{s.text}” {replay(s)}
+                <button onClick={()=>edit({...draft,ingredients:[...draft.ingredients,{name:'',amount:'',step:i}]})}>Add missing ingredient</button>
+                <button onClick={()=>setRow('steps',i,{review_ingredient:false})}>Dismiss</button>
+              </div>)}
             {draft.ingredients.map((item,i)=><div key={i} className="ingredient">
               <input aria-label={'Ingredient '+(i+1)} placeholder="Ingredient" value={item.name} onChange={e=>setRow('ingredients',i,{name:e.target.value})}/>
               <input aria-label={'Amount for '+item.name} placeholder="How much?" value={item.amount} onChange={e=>setRow('ingredients',i,{amount:e.target.value})}/>

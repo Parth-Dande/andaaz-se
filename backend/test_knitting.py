@@ -79,3 +79,12 @@ class KnittingTests(unittest.TestCase):
             db=sqlite3.connect(folder/'library.sqlite')
             self.assertEqual(db.execute('SELECT count(*) FROM patterns').fetchone()[0],0)
             db.close()
+
+    def test_spoken_pearl_with_unpunctuated_repeat(self):
+        text='Cast on 26 stitches. Two edges. Row one knit two pearl two repeat seven times.'
+        pattern=extract_pattern(text)
+        self.assertEqual(pattern.rows[0].stitches,'K2 P2')
+        self.assertEqual(pattern.rows[0].repeats,7)
+        self.assertIn('Confirm 6 repeats',check(pattern)[0]['message'])
+        pattern.rows[0].repeats=6
+        self.assertEqual(check(pattern)[0]['end'],26)

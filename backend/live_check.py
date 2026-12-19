@@ -56,12 +56,18 @@ def run_case(client, folder, cloud, mode, editor, content):
             raise RuntimeError('Missing timestamped speech.')
         endpoint=path+'/'+editor
         draft=client.post(endpoint,json={'text':source}).raise_for_status().json()
+        if os.getenv('ANDAAZ_SHOW_SYNTHETIC')=='1':
+            print('Synthetic test:', draft, flush=True)
         if editor=='recipe' and not draft['ingredients']:
             raise RuntimeError('No recipe ingredients recognized.')
         if editor=='pattern':
             if not draft['rows']:
                 raise RuntimeError('No pattern rows recognized.')
-            client.post(endpoint+'/check',json=draft).raise_for_status()
+            checks=client.post(endpoint+'/check',json=draft).raise_for_status().json()
+            if os.getenv('ANDAAZ_SHOW_SYNTHETIC')=='1':
+                print('Stitch validation:',checks,flush=True)
+            if any('manually' in check['message'] for check in checks):
+                raise RuntimeError('Unrecognized stitch in test clip.')
         if editor=='story' and len(draft['pages'])!=3:
             raise RuntimeError('Incomplete book.')
         client.put(endpoint,json=draft).raise_for_status()
