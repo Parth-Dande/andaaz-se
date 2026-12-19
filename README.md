@@ -4,6 +4,8 @@ A family archive for winter recipes, knitting lessons and stories. Built for Win
 
 Turn a recording or written notes into a **Rasoi** recipe, a **Bunaai** knitting pattern with stitch checks, or a **Kahaani** illustrated storybook. Save drafts locally and export them for family members.
 
+[How to run](#how-to-run) · [Copy the AI startup prompt](#ai-startup-prompt) · [What passed](#tested) · [What still needs testing](#still-to-test)
+
 ## How to run
 
 **Already set up?** From the repository root run `scripts/start-offline.sh`, then open [the family library](http://127.0.0.1:8146). Stop with Ctrl+C. If the port is busy, use `PORT=8150 scripts/start-offline.sh` and open port 8150 instead.
@@ -25,6 +27,43 @@ Run `scripts/check-offline.sh` for backend tests, frontend tests and a productio
 
 [AI handoff and verification](FINAL.md#prompt-for-the-next-ai-session) · [Demo checklist](docs/demo.md) · [Test evidence](docs/live-results.md)
 
+## AI startup prompt
+
+Copy this into a coding assistant with terminal access. Leave the first line as written for a local run. To use the cloud features, change it to “Run Andaaz Se in AWS mode using my configured profile” and specify your profile name.
+
+```text
+Run Andaaz Se in offline mode and open the running app in my browser.
+
+Use the existing checkout if present. Otherwise clone
+https://github.com/Parth-Dande/andaaz-se.git and enter the andaaz-se folder.
+Read README.md and FINAL.md. Preserve local work, recordings and saved drafts.
+Check for an existing app on ports 8146 and 8147 before launching anything.
+Reuse a healthy instance in the requested mode. Run only one mode per library.
+
+On macOS or Linux, check for Python 3.13, Node.js 22.12+ and npm.
+Reuse .venv313 or .venv if configured. For a fresh checkout run
+  python3.13 -m venv .venv
+  .venv/bin/python -m pip install -r backend/requirements.txt
+  (cd frontend && npm ci)
+
+Run scripts/check-offline.sh once and report any failures.
+For offline mode run scripts/start-offline.sh on port 8146.
+Typed English notes work without downloading a speech model.
+
+Only if I requested AWS mode, read docs/aws.md, use my named AWS CLI profile
+by exporting AWS_PROFILE with the supplied name and AWS_REGION=ap-south-1.
+Check authentication privately with aws sts get-caller-identity. Run
+scripts/start-trial.sh on port 8147. It checks credits and may create a
+private staging bucket. Keep the checks enabled. Do not upload recordings,
+run paid inference or print credentials or account identifiers during startup.
+
+Verify that the home page loads and GET /api/cloud on the same port
+reports the requested mode. For AWS, also check that bedrock is configured.
+Open the working URL in my browser, leave the server running and tell me
+the URL, active mode, test result and how to stop it. If blocked, report
+the failing step and the smallest action needed to resolve it.
+```
+
 ## Optional AWS mode
 
 After local installation, follow the [AWS setup and permissions guide](docs/aws.md#trial-workflow). With AWS CLI v2 and a configured profile, run
@@ -41,7 +80,25 @@ Open [http://127.0.0.1:8147](http://127.0.0.1:8147). The launcher checks credits
 
 **Optional review** uses Nova Lite for all three collections. Choose **Suggest edits with Bedrock**, confirm processing, inspect the proposal and apply or discard it. Save separately. See [AWS setup and model access](docs/aws.md#optional-bedrock-review).
 
-**Verification** covered 50 backend tests, 10 frontend tests and a production build. A live Mumbai test converted a saved two-minute Hindi transcript into a five-step English recipe, including both ghee additions and the optional sugar in the method. The [handoff](FINAL.md#verification) distinguishes this test from [earlier AWS checks](docs/live-results.md).
+## Tested
+
+| Check | Result |
+| --- | --- |
+| Automated suite | `scripts/check-offline.sh` passed 50 backend tests, 10 frontend tests and the production build. AWS responses are simulated in this suite. |
+| Recipe · live Nova Pro | A saved two-minute Hindi transcript produced a five-step English recipe. It kept both ghee additions, optional sugar in the method and the final two-minute roast. |
+| Knitting · live Nova Pro | Synthetic Hindi notes produced two rows of K2 P2 with six repeats. Both rows ended with 26 stitches including two edges. Saving and reopening passed. |
+| Story · live Nova Pro | Synthetic Hindi notes produced an English title and three illustrated pages. The original Hindi quotes and timestamps survived saving and reopening. |
+| Earlier AWS integration | [Earlier live tests](docs/live-results.md) covered S3 staging, Transcribe, cleanup and optional Nova Lite review. See [verification details](FINAL.md#verification) for the scope of each run. |
+
+## Still to test
+
+The latest live knitting and story tests started with text. The highest priority is checking the complete recording flow on real devices. Use consented clips and an approved AWS budget.
+
+- [ ] **Knitting and Story** — Record or upload fresh audio for each. Confirm that Transcribe completes, staging data is cleaned up, and a single creation action returns an editable English draft. Save, reload and compare with the recording.
+- [ ] **Language and accuracy** — Try spoken English, mixed Hindi and English, and another supported language. Check names, recipe quantities, repeat counts and page order. Include repeated amounts and pauses between numbers and units.
+- [ ] **Mobile and desktop** — Check microphone permission, progress, source correction, rebuilding and replay. Confirm that merged segments do not produce misleading playback links.
+- [ ] **Exports** — Verify cook-along, row navigation, story illustrations, selected video frames, print/PDF and standalone HTML. Open downloaded files offline and check for unintended private content.
+- [ ] **Failure recovery** — In an isolated test library, simulate an interrupted transcription, denied model access and exhausted limits. Confirm that existing drafts survive, cleanup can resume and reopening does not trigger inference.
 
 ## Offline edition
 

@@ -1,5 +1,7 @@
 # Andaaz Se — AI handoff
 
+[Copy the AI startup prompt](README.md#ai-startup-prompt) · [Current test checklist](README.md#still-to-test)
+
 ## Prompt for the next AI session
 
 Maintain the single-action **Make recipe** flow. Start with the [verification notes](#verification) and [remaining work](#remaining-work). The reported Hindi conversion errors were reproduced and fixed. Preserve the original transcript for corrections and keep it separate from the English reading view. Use offline tests first. A live conversion spends AWS credits and requires consent for the input.
@@ -67,7 +69,7 @@ The guarded endpoints `/api/clips/{uid}/english-pattern` and `/api/clips/{uid}/e
 
 ## Remaining work
 
-1. Check the updated flow on mobile and desktop, including save, reopen, cook-along, print and HTML export. Verify spoken English, mixed Hindi and English, and another supported language with consented recordings.
+1. Start with fresh, consented knitting and story recordings through the full AWS flow. Check the updated flow on mobile and desktop, including save, reopen, cook-along, print and HTML export. Verify spoken English, mixed Hindi and English, and another supported language with consented recordings.
 2. Improve quantity checks for repeated amounts. Current checks compare sets of values and units. They can miss a duplicated time or an amount assigned to the wrong ingredient. Compare the optional ingredient list against the method before cooking.
 3. Improve alignment when translation combines segments. Language detection is heuristic and can miss untranslated Latin-script words. Verify the original recording when the model omits detail.
 4. Review the [demo checklist](docs/demo.md) against the current controls before recording the submission. No Strands orchestration, automatic gesture measurement or voice cloning is implemented.
