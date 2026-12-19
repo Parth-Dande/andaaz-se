@@ -48,12 +48,13 @@ class BedrockTests(unittest.TestCase):
                                               ('Kahaani','story','pages','body')]:
             url,api,draft=self.sample(mode,editor)
             lines=[row[field] for row in draft[collection]]
-            lines[0]='K1 P3' if editor=='pattern' else 'Edited line'
+            lines[0]='K1 P3' if editor=='pattern' else ('Edited line 500 g' if editor=='recipe' else 'Edited line')
             self.runtime.converse.return_value=response(lines)
             result=self.client.post(api,json={'draft':draft},headers=HEADERS).raise_for_status().json()
             self.assertIsNone(self.client.get(url).json()['draft'])
             self.assertEqual(result['draft'][collection][0][field],lines[0])
             if editor=='pattern':
+                self.assertIn('row counts',result['review'])
                 self.assertIn('Confirm 6',result['checks'][0]['message'])
             if editor=='story':
                 self.assertEqual(result['draft']['pages'][0]['quote'],draft['pages'][0]['quote'])
@@ -133,3 +134,20 @@ class BedrockTests(unittest.TestCase):
         result=self.client.post(api,headers=HEADERS,json={'draft':draft})
         self.assertIn('daily token limit',result.json()['detail'])
         self.runtime.converse.assert_called_once()
+
+    def test_reject_placeholder_review(self):
+        _,api,draft=self.sample('Rasoi','recipe')
+        for review in ['  ', 'One short question about uncertainty or a helpful observation']:
+            data={'lines':[step['text'] for step in draft['steps']], 'review':review}
+            self.runtime.converse.return_value={'output':{'message':{'content':[{'text':json.dumps(data)}]}}}
+            self.assertEqual(self.client.post(api,headers=HEADERS,json={'draft':draft}).status_code,502)
+
+    def test_recipe_preserves_numeric_instructions(self):
+        _,api,draft=self.sample('Rasoi','recipe')
+        lines=[step['text'] for step in draft['steps']]
+        self.assertIn('500',lines[0])
+        for replacement in ['Grate carrots.', 'Grate 50 g carrots.', 'Grate 500 g carrots for 10 minutes.']:
+            self.runtime.converse.return_value=response([replacement]+lines[1:])
+            data=self.client.post(api,headers=HEADERS,json={'draft':draft}).raise_for_status().json()
+            self.assertEqual(data['draft']['steps'][0],draft['steps'][0])
+            self.assertIn('changed numbers',data['review'])

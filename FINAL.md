@@ -1,6 +1,6 @@
 # Andaaz Se — final prototype and AI handoff
 
-**Checkpoint · 19 December 2026** — Use the offline app for a reliable demo. AWS S3 and Transcribe also work with the configured account. Live Bedrock suggestions are blocked. An AWS Support case is open.
+**Checkpoint · 19 December 2026** — Use the offline app for a reliable demo. AWS S3 and Transcribe also work with the configured account. Live Nova Lite requests now succeed via the default APAC profile from Mumbai. See the test evidence below.
 
 ## Run the app
 
@@ -43,28 +43,28 @@ scripts/start-trial.sh
 
 Open [the guarded app](http://127.0.0.1:8147). The first run may create a private bucket. The launcher checks credits before setup. Select **Transcribe audio** and keep the page open until cleanup finishes. Use **Check status** after interruptions. Bedrock is separately opt-in. This account uses a paid plan with eligible promotional credits. Credit checks cannot guarantee zero charges.
 
-## Evidence and blocker
+## Evidence and limitations
 
-- **43 automated tests passed** including 38 Python and 5 frontend tests. The frontend production build passed. A separate localhost smoke test saved and reopened all three sample drafts. Automated Bedrock responses are simulated.
-- **Live S3 and Transcribe passed 3/3** with synthetic English clips in Mumbai. All fallback drafts persisted, test jobs were removed, and the bucket audit found zero objects. See [live results](docs/live-results.md).
-- **Live Bedrock reviews passed 0/3**. Mumbai reported NOT_AUTHORIZED. Tokyo reported AUTHORIZED but throttled even a minimal prompt. The applied Nova Lite daily quota L-45E0AD92 was zero and non-adjustable across [eight regions](docs/live-results.md#regional-bedrock-checks). AWS also reported pending verification earlier. The reason for zero quotas remains unconfirmed.
-- **AWS Support Center accepted an account case** titled “Account verification and zero daily token quota for Amazon Bedrock Nova Lite”. It was unassigned at submission. Check [case history](https://console.aws.amazon.com/support/home#/case/history) for updates. Reply on that case instead of creating duplicates. The verification email inbox is unmonitored. Keep IDs private.
+- **45 automated tests passed** including 40 Python and 5 frontend tests. The frontend production build passed. A separate localhost smoke test saved and reopened all three sample drafts. Automated Bedrock responses are simulated.
+- **Live S3, Transcribe and Bedrock passed 3/3** on synthetic English recordings. Mumbai’s APAC Nova Lite profile returned proposals for recipes, knitting and stories. Saved drafts reopened, test jobs were removed and the bucket was empty. A separate synthetic frame review succeeded. See [test evidence](docs/live-results.md).
+- **Review before saving.** A misheard ingredient survived inference. Instructions with changed digit sequences now retain their original wording. Units, spelled-out amounts and factual meaning still require review. Local stitch checks take priority over AI comments on mismatched rows.
+- **Earlier access issue** — Daily quotas were zero. Rechecks in Mumbai and Tokyo returned positive limits. The actual cause of the change is unknown. If it recurs, check [case history](https://console.aws.amazon.com/support/home#/case/history) for the existing Nova Lite verification case. Keep IDs private.
 
-## After AWS responds
+## Retest Bedrock
 
-1. Read the existing case and complete any requested account verification through the official console. Keep identity documents, payment changes and account upgrades with the owner.
-2. Recheck access and applied quotas with the authenticated profile. This example checks direct Tokyo inference while leaving S3 and Transcribe in Mumbai.
+1. Use the default APAC profile from Mumbai. Confirm consent for cross-region processing. Never switch a family draft to global inference without explicit consent.
+2. Recheck access and applied quotas with the authenticated profile. This example checks Nova Lite daily tokens and APAC cross-region request and token limits.
 
    ```sh
    export AWS_PROFILE=andaaz-se AWS_REGION=ap-south-1
-   export ANDAAZ_BEDROCK_REGION=ap-northeast-1
+   export ANDAAZ_BEDROCK_REGION=ap-south-1
    aws bedrock get-foundation-model-availability --region "$ANDAAZ_BEDROCK_REGION" --model-id amazon.nova-lite-v1:0 --query authorizationStatus
-   for code in L-45E0AD92 L-E386A278 L-70423BF8; do
+   for code in L-45E0AD92 L-89F8391A L-7C42E72A; do
      aws service-quotas get-service-quota --region "$ANDAAZ_BEDROCK_REGION" --service-code bedrock --quota-code "$code" --query 'Quota.[QuotaName,Value,Adjustable]'
    done
    ```
 
-3. If access remains denied or required quotas remain zero, update the case privately. Avoid repeated inference attempts. Once enabled, confirm eligible credits and use a tiny synthetic prompt before testing real workflows. No automatic region switching occurs.
+3. If access fails again or quotas return to zero, update the case privately. Avoid repeated inference attempts. Once enabled, confirm eligible credits and use a tiny synthetic prompt before testing real workflows. No automatic region switching occurs.
 4. Run the guarded launcher once with the selected region, then stop it. In the same shell choose three [synthetic English clips](docs/aws.md#live-end-to-end-test) of 1–15 seconds. Replace the paths below. This test uses AWS and can incur charges.
 
    ```sh

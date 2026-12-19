@@ -1,5 +1,19 @@
 # Live verification • 19 December 2026
 
+## Latest live run
+
+The guarded app received **3/3 live Bedrock proposals** through `apac.amazon.nova-lite-v1:0` in Mumbai. Daily Nova Lite quotas were positive in Mumbai and Tokyo. A separate minimal global Nova 2 Lite prompt also worked. The app retained its APAC route.
+
+| Synthetic clip | End-to-end time | Review result |
+| --- | ---: | --- |
+| Rasoi | 14.4 s | The model omitted 500 g. After adding a numeric safeguard, a separate live replay of the same draft preserved 500 g and 1 cup. The misheard ingredient “baldeur” still needs correction. |
+| Bunaai | 17.3 s | K2 P2 was preserved. The local checker flagged seven repeats where six fit. |
+| Kahaani | 14.1 s | The model edited punctuation and retained all three source quotes and times. |
+
+Each API workflow used S3, Transcribe and Bedrock, checked non-editable fields, saved and reloaded the draft, and verified staging and job cleanup. A final audit found zero bucket objects. A separate synthetic red video frame was accepted with recipe text. This checks image transport and save behavior only. Gesture interpretation and model accuracy remain unverified. The first attempt returned an invalid knitting response. Model output can vary, so the app validates it and keeps the original draft available.
+
+## Earlier transcription tests
+
 The test used synthetic English speech, a dedicated private S3 bucket in ap-south-1 and live Amazon Transcribe batch jobs. Two passes through the three editors and a follow-up HTTP check created seven jobs. No family media was used. The account reported active promotional credits eligible for both services. Final billing was not measured.
 
 | Second pass | Seconds | Observed output |
@@ -14,7 +28,7 @@ The follow-up test exercised the running localhost server. It checked byte-range
 
 The automated suite separately covers simulated AWS errors, credit checks and offline behavior. No live Hindi transcription, Bedrock inference, physical microphone or external-user evaluation was performed in this run.
 
-## Bedrock follow-up
+## Earlier Bedrock failures
 
 A separate three-clip trial verified live S3 and Transcribe processing and cleanup. All three Amazon Nova Lite requests returned “Operation not allowed.” The model availability API returned NOT_AUTHORIZED. **Live Bedrock reviews succeeded in 0 of 3 cases.** All three fallback drafts saved and reopened, and the staging bucket contained zero objects after the run.
 

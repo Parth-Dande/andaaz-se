@@ -37,7 +37,7 @@ scripts/start-trial.sh
 
 Open [http://127.0.0.1:8147](http://127.0.0.1:8147). The launcher checks credits and can create a private staging bucket. Usage can incur charges. Run one mode at a time when sharing the same library.
 
-**Live status** — S3 and Transcribe passed for all three collections. Bedrock suggestions remain blocked by AWS quotas. Use the local draft and save it directly. See [regional checks](docs/live-results.md#regional-bedrock-checks) and [retest instructions](FINAL.md#after-aws-responds).
+**Live status** — S3, Transcribe and Bedrock passed for all three collections using Nova Lite via Mumbai’s APAC profile. Choose **Suggest edits with Bedrock** in a draft, confirm processing, inspect the proposal and apply or discard it. Save separately. Check names, amounts, units and row counts against the recording. See [live results](docs/live-results.md) and [retest instructions](FINAL.md#retest-bedrock).
 
 ## Offline edition
 

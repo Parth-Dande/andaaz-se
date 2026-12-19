@@ -77,7 +77,19 @@ def run_case(client, folder, cloud, mode, editor, content, bedrock=False):
             result = client.post(path+'/bedrock/'+editor, headers={'X-Andaaz-Action':'bedrock'},
                                  json={'draft':draft,'region':route['region']})
             if result.is_success:
-                draft = result.json()['draft']
+                proposal = result.json()
+                field = {'recipe':'steps','pattern':'rows','story':'pages'}[editor]
+                editable = {'recipe':'text','pattern':'stitches','story':'body'}[editor]
+                proposed = proposal['draft']
+                if len(proposed[field]) != len(draft[field]):
+                    raise RuntimeError('Bedrock changed the number of entries.')
+                for original, changed in zip(draft[field], proposed[field]):
+                    original[editable] = changed[editable]
+                if draft != proposed or proposal['model'] != route['model']:
+                    raise RuntimeError('Unexpected model or changed source fields.')
+                if os.getenv('ANDAAZ_SHOW_SYNTHETIC') == '1':
+                    print('Proposal:', [row[editable] for row in proposed[field]], proposal['review'], flush=True)
+                draft = proposed
                 assisted = True
                 print(mode, 'Bedrock proposal received',flush=True)
             else:
