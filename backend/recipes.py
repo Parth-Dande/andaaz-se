@@ -111,7 +111,7 @@ def speech_available():
     return MODEL.is_file() and bool(importlib.util.find_spec('pywhispercpp')) and sys.version_info >= (3,10)
 
 
-def listen(path, language):
+def listen(path, language, knitting=False):
     if not speech_available():
         raise HTTPException(503, 'Install local Whisper or paste the transcript.')
     import numpy as np
@@ -119,9 +119,11 @@ def listen(path, language):
     with SPEECH_LOCK:
         samples = np.frombuffer(audio(path)[44:], dtype='<i2').astype(np.float32) / 32768
         model = Model(str(MODEL), context_params={'use_gpu': False}, print_progress=False)
+        prompt = ('Knitting. Cast on stitches. Knit two, purl two. Edge stitches. Bind off.'
+                  if knitting else 'Cooking recipe. Grate, butter, ghee, milk, carrots, sugar.')
         segments = model.transcribe(samples, language=language, token_timestamps=True,
                                     max_len=1, split_on_word=True,
-                                    initial_prompt='Cooking recipe. Grate, butter, ghee, milk, carrots, sugar.' if language=='en' else '')
+                                    initial_prompt=prompt if language=='en' else '')
         words = [dict(start=s.t0/100, end=s.t1/100, text=s.text.strip()) for s in segments if s.text.strip()]
     if not words:
         raise HTTPException(422, 'No speech detected. Enter the instructions manually.')

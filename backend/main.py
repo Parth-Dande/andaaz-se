@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import os
 from .cloud import Cloud
 from .jobs import install
+from .knitting import install_knitting
 from .recipes import install_recipes
 import sqlite3
 from pathlib import Path
@@ -102,6 +103,7 @@ def create_app(folder, cloud=None):
 
     install(app, connect, folder, cloud or Cloud(os.getenv('ANDAAZ_BUCKET')))
     install_recipes(app, connect, folder)
+    install_knitting(app, connect, folder)
 
     dist = ROOT / 'frontend/dist'
     if dist.exists():

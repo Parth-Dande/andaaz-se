@@ -2,7 +2,7 @@
 
 A family archive for winter recipes, knitting lessons and stories. Built for Winter Hacks 2026.
 
-**Phase 3 • Offline Rasoi** turns a recording into an editable recipe. Upload a Rasoi clip, choose **Open recipe**, then transcribe locally or paste instructions. Review measurements, cooking cues and source frames before saving. Bunaai and Kahaani currently organize recordings. [AWS transcription](docs/aws.md) is optional and disabled unless configured.
+**Phase 3 • Offline Rasoi** turns a recording into an editable recipe. Upload a Rasoi clip, choose **Open recipe**, then transcribe locally or paste instructions. Review measurements, cooking cues and source frames before saving. **Phase 4 • Offline Bunaai** turns spoken knitting lessons into editable rows with stitch-count checks. Kahaani currently organizes recordings. [AWS transcription](docs/aws.md) is optional and disabled unless configured.
 
 ## Run locally
 
@@ -44,6 +44,25 @@ echo '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe  .models/
 
 Local speech uses [pywhispercpp](https://github.com/absadiki/pywhispercpp) on CPU. Speech recognition can be wrong. Extraction uses a small English, Hindi and Hinglish vocabulary and preserves narration order. It can miss ingredients or merge repeated amounts. Review the draft and add missing ingredients by hand. No automatic gesture measurement, cloud inference or step reordering is performed in this version.
 
+## Offline knitting walkthrough
+
+1. Save a **Bunaai** audio or video recording and click **Open knitting pattern**. Use the same local Whisper model described above for 1–60 seconds of speech. Alternatively, type a transcript or try the sample scarf lesson.
+2. Check the transcript and click **Create pattern**. Each timestamped row has a replay button. Review the yarn, needle size, gauge, cast-on count, total edges and finishing instructions. Leave unspoken details blank.
+3. For the sample, change seven repeats to six. With 26 cast-on stitches and two edges, 24 working stitches fit exactly six repeats of K2 P2. The second row can now be checked against the first row's output.
+4. Edit, add or remove individual rows. Click **Save pattern draft** to keep changes locally, including any unresolved counts. Rebuilding from the transcript replaces draft edits. Deleting a recording also removes its pattern.
+
+```text
+Use wool yarn.
+Use 4 mm needles.
+Cast on 26 stitches.
+Leave one edge stitch on each side.
+[00:04] Row 1: knit two, purl two. Repeat seven times.
+[00:10] Row 2: K2, P2 x 6.
+Bind off loosely.
+```
+
+**Scope.** The parser recognizes common English phrases and a limited set of Hindi and Hinglish phrases. The checker expects a single repeated sequence per row, excluding fixed edges. Enter zero for no edges. K and P require counts, such as K1 or P2. K2tog and SSK each decrease by one, KFB and YO each increase by one. A count match checks arithmetic only. Review garment fit, gauge and technique yourself. Split ranges into individual rows and manually review unsupported instructions. The app does not infer stitches from hand movements.
+
 ## Six phases
 
 | Phase | Deliverable | Completion test |
@@ -51,7 +70,7 @@ Local speech uses [pywhispercpp](https://github.com/absadiki/pywhispercpp) on CP
 | 1 • Complete | Local library with React, FastAPI and SQLite | Upload to all three collections, reload, seek and delete |
 | 2 • Implemented, live verification pending | Private S3 and Transcribe | Check credit balance and service access, transcribe one consented short clip and replay a timestamp. Show job errors and clean up cloud copies. |
 | 3 • Local implementation | Rasoi with Whisper, rule-based extraction and FFmpeg | Match “thoda sa” to nearby frames, keep unknown amounts blank and save a confirmed correction in the recipe. |
-| 4 | Bunaai | Extract spoken stitch counts and catch seven four-stitch repeats when only 24 working stitches fit. |
+| 4 • Local implementation | Bunaai with Whisper and stitch arithmetic | Extract spoken stitch counts and catch seven four-stitch repeats when only 24 working stitches fit. |
 | 5 | Kahaani | Turn one recording into three illustrated pages with traceable quotes, selected frames and print export. |
 | 6 | Demo and submission | Test with a new user, show real AWS processing, verify public links and submit a video under three minutes with a writeup. |
 

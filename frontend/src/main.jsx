@@ -1,3 +1,4 @@
+import Pattern from "./Pattern"
 import Recipe from "./Recipe"
 import {Transcript} from './Transcript'
 import React, {useState, useEffect, useRef} from 'react'
@@ -81,6 +82,7 @@ function App(){
             {React.createElement(c.mime.startsWith('video')?'video':'audio',{controls:true,preload:'metadata',src:'/api/clips/'+c.id})}
             <Transcript clip={c} cloud={cloud} refresh={refresh}/>
             {c.mode==="Rasoi" && <Recipe clip={c}/>}
+            {c.mode==="Bunaai" && <Pattern clip={c}/>}
           </div>)}
         </article>
       </div>
