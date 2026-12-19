@@ -1,6 +1,6 @@
 import Story from './Story'
 import Pattern from './Pattern'
-import Recipe from './Recipe'
+import Recipe,{SpeechChoice} from './Recipe'
 import Recorder from './Recorder'
 import Illustration from './Illustration'
 import {Transcript} from './Transcript'
@@ -25,6 +25,7 @@ async function request(path='',options) {
 }
 function App(){
   const [cloud,setCloud]=useState({enabled:false})
+  const [speechChoice,setSpeechChoice]=useState('hi-IN')
   const [mode,choose]=useState('Rasoi')
   const [clips,setClips]=useState([])
   const [writing,write]=useState(false)
@@ -38,6 +39,8 @@ function App(){
   const [preview,setPreview]=useState('')
   const input=useRef()
   const disabled=busy||recording
+  const voiceRecipe=mode==='Rasoi'&&!writing
+  const choice=cloud.enabled?speechChoice:'en'
   async function refresh(){setClips(await request('clips'))}
   useEffect(()=>{
     request('cloud').then(setCloud).catch(()=>report('Cloud settings unavailable.'))
@@ -52,7 +55,9 @@ function App(){
   useEffect(()=>{
     if(launch){
       const el=document.getElementById(launch)
-      el?.querySelector('.launch')?.click()
+      const action=el?.querySelector('.launch')
+      if(action?.dataset.voice==='true') action.scrollIntoView?.({block:'center'})
+      action?.click()
       setLaunch(null)
     }
   },[launch,clips])
@@ -70,6 +75,7 @@ function App(){
         if(!writing && (!file || !file.size || file.size>52428800)) throw Error('Choose a non-empty recording up to 50 MB.')
         const body=new FormData(form)
         body.set('mode',mode)
+        if(voiceRecipe && !body.get('title').trim()) body.set('title','Recipe · '+new Date().toLocaleString())
         if(writing) body.set('text',notes)
         else body.set('file',file)
         result=await request(writing?'notes':'clips',{method:'POST',body})
@@ -104,8 +110,8 @@ function App(){
             <button type="button" aria-pressed={!writing} disabled={disabled} onClick={()=>write(false)}>Audio or video</button>
             <button type="button" aria-pressed={writing} disabled={disabled} onClick={()=>write(true)}>Written notes</button>
           </div>
-          <label htmlFor="title">Title</label>
-          <input id="title" name="title" maxLength="80" required placeholder={kinds.find(k=>k[0]===mode)[3]}/>
+          <label htmlFor="title">Title{voiceRecipe?' (optional)':''}</label>
+          <input id="title" name="title" maxLength="80" required={!voiceRecipe} placeholder={kinds.find(k=>k[0]===mode)[3]}/>
           {writing?<label>Your notes<textarea required maxLength={12000} value={notes} onChange={e=>setNotes(e.target.value)} rows="7" placeholder="Write or paste your memory here…"/></label>:<>
           <input type="file" hidden ref={input} accept=".wav,.m4a,.mp3,.mp4,.webm" onChange={e=>{if(e.target.files[0])setFile(e.target.files[0]);e.target.value=''}}/>
           <button type="button" className="drop" disabled={disabled} onClick={()=>input.current.click()}
@@ -115,9 +121,10 @@ function App(){
           </button>
           {preview && React.createElement(file?.type.startsWith('video')?'video':'audio',{src:preview,controls:true,className:'preview'})}
           <Recorder onFile={setFile} onBusy={setRecording} report={report} disabled={disabled}/>
-          <span>Record with permission. Use 1–60 seconds for local transcription.</span></>}
+          <span>Record with permission. Up to 10 minutes and 50 MB.</span></>}
+          {voiceRecipe&&file&&<SpeechChoice value={choice} change={setSpeechChoice} cloud={cloud} disabled={disabled}/>}
           {error && <p role="alert">{error}</p>}
-          <button className="save" disabled={disabled||(writing?!notes.trim():!file)}>{busy?'Updating…':'Save & open'} <ArrowRight size={18}/></button>
+          <button className="save" disabled={disabled||(writing?!notes.trim():!file)}>{busy?'Updating…':voiceRecipe?'Make recipe':'Save & open'} <ArrowRight size={18}/></button>
         </form>
         <article>
           <h2>Family library <small>{clips.length}</small></h2>
@@ -140,8 +147,11 @@ function App(){
             <div className="savedList">{[['recipe_saved','Recipe'],['pattern_saved','Pattern'],['book_saved','Book']].map(([field,label])=>
               c[field]?<small key={field}><Check size={14}/>{label} saved</small>:null)}</div>
             {c.bytes>0 && React.createElement(c.mime.startsWith('video')?'video':'audio',{controls:true,preload:'metadata',src:'/api/clips/'+c.id})}
-            {c.bytes>0 && (cloud.enabled||c.state) && <Transcript clip={c} cloud={cloud} refresh={refresh}/>}
-            {c.mode==='Rasoi' && <Recipe clip={c} bedrock={cloud.bedrock} onSaved={onSaved}/>}
+            {c.bytes>0 && (cloud.enabled||c.state) && (c.mode!=='Rasoi'||c.recipe_saved||c.state==='DONE') &&
+              (c.mode==='Rasoi' && c.result
+                ? <details className="sourceWords"><summary>Original transcript</summary><Transcript clip={c} cloud={cloud} refresh={refresh}/></details>
+                : <Transcript clip={c} cloud={cloud} refresh={refresh}/>)}
+            {c.mode==='Rasoi' && <Recipe clip={c} cloud={cloud} initialChoice={choice} bedrock={cloud.bedrock} onSaved={onSaved}/>}
             {c.mode==='Bunaai' && <Pattern clip={c} bedrock={cloud.bedrock} onSaved={onSaved}/>}
             <Story clip={c} bedrock={cloud.bedrock} onSaved={onSaved}/>
           </div>)}

@@ -44,7 +44,7 @@ export default function Recorder({onFile,onBusy,report,disabled}){
       session.timer=setInterval(()=>{
         const elapsed=Math.floor((Date.now()-started)/1000)
         setSeconds(elapsed)
-        if(elapsed>=59 && recorder.state==='recording') recorder.stop()
+        if(elapsed>=599 && recorder.state==='recording') recorder.stop()
       },250)
     } catch{
       stream?.getTracks().forEach(t=>t.stop())
@@ -56,6 +56,6 @@ export default function Recorder({onFile,onBusy,report,disabled}){
   return recording?<button type="button" className="mic live" onClick={()=>{
     const r=active.current?.recorder
     if(r?.state==='recording')r.stop()
-  }}><Square size={15}/> Stop recording · 0:{String(seconds).padStart(2,'0')}</button>:
+  }}><Square size={15}/> Stop recording · {Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</button>:
     <button type="button" className="mic" disabled={disabled} onClick={start}><Mic size={17}/> Record a voice note</button>
 }

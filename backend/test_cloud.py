@@ -77,9 +77,14 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.status('FAILED').json()['state'], 'FAILED')
         self.assertEqual(self.start().json()['state'], 'PENDING')
 
+    def test_longer_recording(self):
+        self.upload(75)
+        self.assertEqual(self.start().json()['state'], 'PENDING')
+        self.assertGreater(len(self.aws.s3.put_object.call_args.kwargs['Body']), 60 * 32000)
+
     def test_limits(self):
         self.assertEqual(self.client.post(self.path+'/transcribe', data={'language':'hi-IN'}).status_code, 403)
-        self.upload(62)
+        self.upload(601)
         self.assertEqual(self.start().status_code, 422)
         self.aws.s3.put_object.assert_not_called()
 

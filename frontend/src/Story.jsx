@@ -97,7 +97,7 @@ export default function Story({clip,onSaved,bedrock}){
               run(async()=>editText((await api('/listen?language='+lang,'POST')).text))
             }}>Transcribe locally</button>
           </div>}
-          <span>{speech?'Use 1–60 seconds of audio or type a memory. ':''}Check names and quotes.{clip.bytes>0 && ' Add [mm:ss] before a line to link it to the recording.'}</span>
+          <span>{speech?'Use 1 second to 10 minutes of audio or type a memory. ':''}Check names and quotes.{clip.bytes>0 && ' Add [mm:ss] before a line to link it to the recording.'}</span>
           <textarea aria-label="Story transcript" dir="auto" rows={7} maxLength={12000} placeholder={example} value={text} onChange={e=>editText(e.target.value)}/>
           <button disabled={!text.trim()} className="cook" onClick={()=>{
             if(book && !confirm('Rebuild all three pages? This replaces the current page edits and illustrations.')) return

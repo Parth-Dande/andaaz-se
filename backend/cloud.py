@@ -1,4 +1,4 @@
-"""Explicit, short-lived S3 staging for one-minute batch transcriptions."""
+"""Explicit, short-lived S3 staging for bounded batch transcriptions."""
 import json
 import os
 import subprocess
@@ -16,17 +16,20 @@ BLOCK = dict(BlockPublicAcls=True, IgnorePublicAcls=True,
              BlockPublicPolicy=True, RestrictPublicBuckets=True)
 
 
+MAX_AUDIO_SECONDS = 600
+
+
 def audio(path):
-    # Decode at most 61 seconds locally. Never send the video track.
+    # Decode one extra second to reject oversized clips without truncating. Never send the video track.
     command = [imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-v', 'error',
                '-protocol_whitelist', 'file,pipe', '-i', str(path), '-vn',
-               '-ac', '1', '-ar', '16000', '-t', '61', '-f', 's16le', 'pipe:1']
+               '-ac', '1', '-ar', '16000', '-t', str(MAX_AUDIO_SECONDS + 1), '-f', 's16le', 'pipe:1']
     try:
         pcm = subprocess.run(command, capture_output=True, check=True, timeout=30).stdout
     except (subprocess.SubprocessError, OSError):
         raise HTTPException(422, 'Cannot decode audio. Try a different recording.')
-    if not 32000 <= len(pcm) <= 60 * 32000:
-        raise HTTPException(422, 'Choose a recording with 1–60 seconds of audio.')
+    if not 32000 <= len(pcm) <= MAX_AUDIO_SECONDS * 32000:
+        raise HTTPException(422, 'Choose a recording with 1 second to 10 minutes of audio.')
     import io
     import wave
     buf = io.BytesIO()
@@ -90,7 +93,8 @@ class Cloud:
         self.s3.put_object(**opts, Key=key, Body=wav, ContentType='audio/wav',
                            ServerSideEncryption='AES256')
         self.transcribe.start_transcription_job(
-            TranscriptionJobName=name, LanguageCode=language, MediaFormat='wav',
+            TranscriptionJobName=name, MediaFormat='wav',
+            **({'IdentifyLanguage': True} if language=='auto' else {'LanguageCode': language}),
             Media={'MediaFileUri': f's3://{self.bucket}/{key}'},
             OutputBucketName=self.bucket, OutputKey=f'jobs/{name}.json')
 

@@ -151,3 +151,32 @@ class BedrockTests(unittest.TestCase):
             data=self.client.post(api,headers=HEADERS,json={'draft':draft}).raise_for_status().json()
             self.assertEqual(data['draft']['steps'][0],draft['steps'][0])
             self.assertIn('changed numbers',data['review'])
+
+    def test_english_recipe(self):
+        url,_,_=self.sample('Rasoi','recipe')
+        api=url.removesuffix('/recipe')+'/english-recipe?region=ap-south-1'
+        source='[0] Hello friends!\n[4] एक किलो गाजर धो लें।\n[8] थोड़ा घी डालो।'
+        result={'title':'Carrots with ghee','steps':[
+            {'text':'Wash one kilogram of carrots.','source':2},
+            {'text':'Add a little ghee.','source':3}],
+            'ingredients':[{'name':'carrots','amount':'one kilogram','step':1},
+                           {'name':'ghee','amount':'a little','step':2}]}
+        self.runtime.converse.return_value={'output':{'message':{'content':[
+            {'toolUse':{'name':'recipe','input':result}}]}}}
+        def make():
+            return self.client.post(api,json={'text':source},headers=HEADERS)
+        self.assertEqual(self.client.post(api,json={'text':source}).status_code,403)
+        self.guard.assert_not_called()
+        draft=make().raise_for_status().json()
+        self.assertEqual(draft['text'],source)
+        self.assertEqual(draft['steps'][0]['start'],4)
+        self.assertEqual(draft['ingredients'][1]['amount'],'')
+        self.assertEqual(draft['ingredients'][1]['step'],1)
+        prompt=self.runtime.converse.call_args.kwargs['system'][0]['text']
+        self.assertIn('plain English',prompt)
+        self.assertIn('filler words',prompt)
+        self.client.put(url,json=draft).raise_for_status()
+        for invalid in ['गाजर धो लो','Pehle carrots wash karo','Lavar las zanahorias','Wash 999 carrots.']:
+            result['steps'][0]['text']=invalid
+            self.assertEqual(make().status_code,502)
+        self.assertEqual(self.client.get(url).json()['draft'],draft)

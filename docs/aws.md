@@ -1,12 +1,12 @@
 # Optional AWS transcription and Bedrock review
 
-Saving a recording always stays local. Transcription requires a configured bucket and clicking **Transcribe audio**. Get permission to process the recording first. Transcription sends only the decoded audio track. [Bedrock review](#optional-bedrock-review) separately sends draft content and optionally one recipe frame. Language choices are Hindi, Indian English and US English.
+The library is local. In the guarded app, **Make recipe** on an AWS recording sends the audio track to Transcribe, then sends the transcript to Nova Lite in the displayed processing area. The default Hindi option uses hi-IN. Automatic detection uses Transcribe language identification. Bedrock translates to English, removes chatter and returns structured ingredients and timestamp-linked cooking steps. Review measurements before saving. The original transcript is kept separately. Making or rebuilding from text in the guarded editor also sends the text to Bedrock. Other collections still use **Transcribe audio** and separate optional review. Get consent before cloud processing.
 
 ## Account and spending
 
 Check the [AWS Billing console](https://console.aws.amazon.com/billing/home/) for the signed-in account, remaining credits, expiry and eligible services. Check [Transcribe pricing](https://aws.amazon.com/transcribe/pricing/) and [S3 pricing](https://aws.amazon.com/s3/pricing/) in your region. Stop if your plan does not cover the services. AWS applies eligible credits automatically. There is no credit-only switch in the app.
 
-The local database allows 20 start attempts, including failed attempts, and 1–60 seconds of decoded audio per attempt. These limits do not cap the AWS bill. Reopening a saved transcript or checking job status never starts a new transcription.
+The local database allows 20 start attempts, including failed attempts, and 1 second to 10 minutes of decoded audio per attempt. These limits do not cap the AWS bill. Reopening a saved transcript or checking job status never starts a new transcription.
 
 ## Enable on your computer
 
@@ -68,7 +68,11 @@ scripts/start-trial.sh
 
 The recipe clip should mention carrots and milk. The scarf clip should include a row number, knit and purl instructions, and a repeat count. Use three short sentences for the story. Test data is isolated in .data/live-check. If interrupted, run `ANDAAZ_DATA=.data/live-check scripts/start-trial.sh` to check pending jobs, finish cleanup and remove test entries before retrying. Start normally with the default library afterward.
 
-Open http://127.0.0.1:8147 and select **Transcribe audio** on a recording to request AWS processing. The separate **Transcribe locally** button uses Whisper. The interface does not send a recording to AWS just because it was saved. The test covers S3 and Transcribe with local editors. There is no Bedrock inference in this path.
+Open http://127.0.0.1:8147 and select **Make recipe** with an AWS language for recordings in Rasoi or **Transcribe audio** for other collections. The separate **Transcribe locally** button uses Whisper. The live command above exercises S3 and Transcribe with local editors.
+
+## English recipe generation
+
+The fixed prompt in `backend/english_recipe.py` applies to each guarded conversion. It accepts up to 12,000 transcript characters and requests at most 3,500 output tokens. Source timestamps are restored from local line numbers. This uses the same credit and rolling attempt checks as optional review. If the output cannot be verified, edit or shorten the transcript and retry. Offline mode offers local extraction without translation.
 
 ## Optional Bedrock review
 

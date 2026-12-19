@@ -17,6 +17,10 @@ from .cloud import audio
 MODEL = Path(__file__).resolve().parents[1] / '.models/ggml-base.bin'
 SPEECH_LOCK = Lock()
 INGREDIENTS = {
+    'Black chickpeas': 'black chickpeas?|kala chana|kale chane|काले चने|काला चना',
+    'Chickpeas': 'chickpeas?|chana|chane|चना|चने',
+    'Potato': 'potato(?:es)?|aloo|आलू', 'Turmeric': 'turmeric|haldi|हल्दी',
+    'Cumin': 'cumin|jeera|जीरा', 'Chilli': 'chill?i|mirch|मिर्च',
     'Carrots': 'carrots?|gajar|गाजर', 'Ghee': 'ghee|ghi|घी',
     'Milk': 'milk|doodh|dudh|दूध', 'Sugar': 'sugar|cheeni|chini|चीनी|शक्कर',
     'Butter': 'butter|makhan|मक्खन', 'Water': 'water|paani|pani|पानी',
@@ -57,6 +61,7 @@ class Step(BaseModel):
 
 
 class Draft(Source):
+    title: Optional[str] = Field(default=None, max_length=100)
     ingredients: list[Ingredient] = Field(max_length=150)
     steps: list[Step] = Field(min_length=1, max_length=200)
 
@@ -108,7 +113,7 @@ def extract(text):
                 prev = match.end()
     if not steps:
         raise HTTPException(422, 'Add at least one cooking instruction.')
-    return dict(text=text, ingredients=list(found.values()), steps=steps)
+    return dict(text=text, title=None, ingredients=list(found.values()), steps=steps)
 
 
 def speech_available():
@@ -128,11 +133,15 @@ def listen(path, language, knitting=False, story=False):
         if story:
             prompt = ''
         segments = model.transcribe(samples, language=language, token_timestamps=True,
-                                    max_len=1, split_on_word=True,
-                                    initial_prompt=prompt if language=='en' else '')
+                                    max_len=0 if language=='hi' else 1, split_on_word=True,
+                                    carry_initial_prompt=language=='hi',
+                                    initial_prompt=prompt if language=='en' else (
+                                        'नमस्ते, आज हम हिंदी में बात करेंगे।' if language=='hi' else ''))
         words = [dict(start=s.t0/100, end=s.t1/100, text=s.text.strip()) for s in segments if s.text.strip()]
     if not words:
         raise HTTPException(422, 'No speech detected. Enter the instructions manually.')
+    if language == 'hi' and any(re.search('[؀-ۿ]', word['text']) for word in words):
+        raise HTTPException(422, 'Whisper returned a different script. Choose Hindi / Hinglish with AWS or enter the transcript manually.')
     return timed_lines(words)
 
 
@@ -162,7 +171,7 @@ def install_recipes(app, connect, folder):
         return dict(draft=json.loads(row[0]) if row else None, source=source, speech=not sample and speech_available())
 
     @app.post('/api/clips/{uid}/listen')
-    def transcribe(uid: str, language: Literal['en','hi','auto']='en'):
+    def transcribe(uid: str, language: Literal['en','hi','auto']='hi'):
         clip(uid)
         return {'text': listen(folder / uid, language)}
 

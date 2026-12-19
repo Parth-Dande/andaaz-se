@@ -15,7 +15,7 @@ scripts/start-offline.sh
 
 - Open [the library](http://127.0.0.1:8146). Stop with Ctrl+C. For another port, run `PORT=8150 scripts/start-offline.sh`.
 - Try **Winter halwa** to review a vague quantity, **Red scarf** to correct seven repeats to six, and **First snow** to edit three illustrated pages. Save and reopen a draft. Samples and written notes need no microphone, credentials or model.
-- To transcribe local audio, install [Whisper base](README.md#offline-recipe-walkthrough) once. Use 1–60 seconds of speech. The React build is served by FastAPI on loopback.
+- To transcribe local audio, install [Whisper base](README.md#offline-recipe-walkthrough) once. Use 1 second to 10 minutes of speech. The React build is served by FastAPI on loopback.
 - Run `scripts/check-offline.sh` to test and build. Scripts select `.venv313` before `.venv`. Set `PYTHON` to override.
 
 ## What is implemented
@@ -41,11 +41,11 @@ aws sts get-caller-identity
 scripts/start-trial.sh
 ```
 
-Open [the guarded app](http://127.0.0.1:8147). The first run may create a private bucket. The launcher checks credits before setup. Select **Transcribe audio** and keep the page open until cleanup finishes. Use **Check status** after interruptions. Bedrock is separately opt-in. This account uses a paid plan with eligible promotional credits. Credit checks cannot guarantee zero charges.
+Open [the guarded app](http://127.0.0.1:8147). The first run may create a private bucket. The launcher checks credits before setup. For Rasoi, record or upload up to 10 minutes, select **Hindi / Hinglish · AWS** or English and click **Make recipe**. The guarded app sends the transcript to Nova Lite for English recipe generation. The prompt and validation live in `backend/english_recipe.py`. Expand the transcript only if needed. Offline mode cannot translate. For other collections select **Transcribe audio**. Keep the app open until cleanup finishes. Use **Check status** after interruptions. Bedrock is separately opt-in. This account uses a paid plan with eligible promotional credits. Credit checks cannot guarantee zero charges.
 
 ## Evidence and limitations
 
-- **45 automated tests passed** including 40 Python and 5 frontend tests. The frontend production build passed. A separate localhost smoke test saved and reopened all three sample drafts. Automated Bedrock responses are simulated.
+- **49 automated tests passed** including 42 Python and 7 frontend tests. The frontend production build passed. A separate localhost smoke test saved and reopened all three sample drafts. Automated Bedrock responses are simulated.
 - **Live S3, Transcribe and Bedrock passed 3/3** on synthetic English recordings. Mumbai’s APAC Nova Lite profile returned proposals for recipes, knitting and stories. Saved drafts reopened, test jobs were removed and the bucket was empty. A separate synthetic frame review succeeded. See [test evidence](docs/live-results.md).
 - **Review before saving.** A misheard ingredient survived inference. Instructions with changed digit sequences now retain their original wording. Units, spelled-out amounts and factual meaning still require review. Local stitch checks take priority over AI comments on mismatched rows.
 - **Earlier access issue** — Daily quotas were zero. Rechecks in Mumbai and Tokyo returned positive limits. The actual cause of the change is unknown. If it recurs, check [case history](https://console.aws.amazon.com/support/home#/case/history) for the existing Nova Lite verification case. Keep IDs private.

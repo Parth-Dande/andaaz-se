@@ -1,3 +1,4 @@
+import {transcribeAWS} from './recipeFlow.js'
 import React, {useState} from 'react'
 
 export function Transcript({clip, cloud, refresh}) {
@@ -6,23 +7,11 @@ export function Transcript({clip, cloud, refresh}) {
   const [busy,setBusy]=useState(false)
   const pending=['PENDING','CLEANUP'].includes(clip.state)
   async function run(start) {
-    if(start && !confirm('With permission from the speakers, send up to 60 seconds of audio to AWS in '+cloud.region+'? Usage may incur charges.')) return
+    if(start && !confirm('With permission from the speakers, send up to 10 minutes of audio to AWS in '+cloud.region+'? Usage may incur charges.')) return
     setBusy(true)
     setMessage('')
     try {
-      const url='/api/clips/'+clip.id
-      if(start){
-        const res=await fetch(url+'/transcribe',{method:'POST',headers:{'X-Andaaz-Action':'transcribe'},body:new URLSearchParams({language})})
-        if(!res.ok) throw Error((await res.json()).detail)
-      }
-      for(let i=0;i<30;i++){
-        if(start || i>0) await new Promise(resolve=>setTimeout(resolve,4000))
-        const res=await fetch(url+'/sync',{method:'POST'})
-        const job=await res.json()
-        if(!res.ok) throw Error(job.detail)
-        if(job.state!=='PENDING') return
-      }
-      setMessage('Still processing. Check status again shortly.')
+      await transcribeAWS(clip.id,language,start)
     } catch(e) {
       setMessage(e.message)
     } finally {
@@ -46,7 +35,7 @@ export function Transcript({clip, cloud, refresh}) {
       {clip.state==='FAILED' && <span>Transcription failed. Check the recording and AWS setup before retrying.</span>}
       {clip.state==='CLEANUP' && <span>Transcript saved. AWS cleanup pending.</span>}
       {!cloud.enabled ? <span>AWS transcription is off. See the README for setup.</span> :
-      <><span>Amazon Transcribe · {cloud.region} · 1–60 seconds</span>
+      <><span>Amazon Transcribe · {cloud.region} · 1 second to 10 minutes</span>
         {!pending && <select aria-label="Spoken language" disabled={busy} value={language} onChange={e=>setLanguage(e.target.value)}>
           <option value="hi-IN">Hindi</option><option value="en-IN">English (India)</option><option value="en-US">English (US)</option>
         </select>}

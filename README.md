@@ -53,7 +53,11 @@ Select **Written notes** for a new entry in any collection. Notes work without a
 
 Once the app is running, choose **Winter halwa**, **Red scarf** or **First snow** in the family library. Each opens an editable text example without needing credentials, a model download or a microphone. Try changing seven scarf repeats to six. Saved examples reopen with your edits.
 
-To use a personal recording, choose a collection, enter a title and upload media or click **Record a voice note**. Recording requires browser permission and stops automatically after about 59 seconds. Listen to the preview and choose **Save & open**. Search the library by title or collection. Deleting an item removes all its local drafts.
+**Voice to recipe** — Choose Rasoi, record or upload audio, then click **Make recipe**. The title is optional. Use **Hindi / Hinglish · AWS** for mostly Hindi speech with English words. For another supported language try **Other language · Detect with AWS**. The guarded launcher sends audio to Transcribe and the transcript to Bedrock to remove filler, translate ingredients and steps into English and retain cooking cues. Charges may apply. Review the recipe before saving. Expand **Review or edit transcript** for the original words. Rebuilding in AWS mode sends the edited transcript to Bedrock again.
+
+Use **English · Offline** for a local draft without cloud processing. Offline mode cannot translate. If the English check fails, correct the transcript and try again. Always verify amounts and units.
+
+Record with permission. Recordings stop just before 10 minutes. Transcription accepts 1 second to 10 minutes, up to 50 MiB. Longer transcripts may need shortening to fit 12,000 characters or 200 recipe steps. The separate Bedrock review accepts up to 30 entries and 4,500 serialized characters. Use **Save & open** for knitting, stories and notes. Deleting a library entry removes its local drafts.
 
 [Demo script and checklist](docs/demo.md) · [Submission draft](docs/submission.md) · [Optional AWS setup](docs/aws.md)
 
@@ -71,24 +75,24 @@ curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
 echo '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe  .models/ggml-base.bin' | shasum -a 256 -c -
 ```
 
-1. Save a **Rasoi** recording. Open its recipe. For 1–60 seconds of audio, select English, Hindi or language detection and click **Transcribe locally**. You can also paste instructions. Existing Phase 2 word times are used when available without contacting AWS.
+1. Select **English · Offline** for a Rasoi recording and press **Make recipe**. For manual input use **Written notes** or **Enter transcript manually**. Local Whisper can mistake Hindi for Urdu script. For multilingual translation use the guarded AWS launcher.
 2. Correct any misheard words. Optional timestamps accept seconds or minutes and seconds. Try this example with your own matching clip.
 
    ```text
    [00:00] Grate 500 g carrots.
-   [00:04] Add thoda sa ghee.
+   [00:04] Add a little ghee.
    [00:08] Pour in 1 cup milk.
    [00:12] Stir until golden brown.
    ```
 
-3. Choose **Make recipe**. Replay a timestamp to check a quantity. Video shows frames from around that moment. The person reviewing the recipe interprets the gesture. Audio-only clips have no frames.
+3. After changing the transcript, choose **Rebuild from transcript**. Replay a timestamp to check a quantity. Video shows frames from around that moment. The person reviewing the recipe interprets the gesture. Audio-only clips have no frames.
 4. Fill in missing amounts only when known. Edit steps and cues, then **Save recipe** before refreshing. Rebuilding replaces draft edits. Deleting the recording also deletes its recipe.
 
 Local speech uses [pywhispercpp](https://github.com/absadiki/pywhispercpp) on CPU. Speech recognition can be wrong. Extraction uses a small English, Hindi and Hinglish vocabulary and preserves narration order. It can miss ingredients or merge repeated amounts. Review the draft and add missing ingredients by hand. Offline mode does not measure gestures, call cloud models or reorder steps automatically.
 
 ## Offline knitting walkthrough
 
-1. Save a **Bunaai** audio or video recording and click **Open knitting pattern**. Use the same local Whisper model described above for 1–60 seconds of speech. Alternatively, type a transcript or try the sample scarf lesson.
+1. Save a **Bunaai** audio or video recording and click **Open knitting pattern**. Use the same local Whisper model described above for 1 second to 10 minutes of speech. Alternatively, type a transcript or try the sample scarf lesson.
 2. Check the transcript and click **Create pattern**. Each timestamped row has a replay button. Review the yarn, needle size, gauge, cast-on count, total edges and finishing instructions. Leave unspoken details blank.
 3. For the sample, change seven repeats to six. With 26 cast-on stitches and two edges, 24 working stitches fit exactly six repeats of K2 P2. The second row can now be checked against the first row's output.
 4. Edit, add or remove individual rows. Click **Save pattern draft** to keep changes locally, including any unresolved counts. Rebuilding from the transcript replaces draft edits. Deleting a recording also removes its pattern.
@@ -108,7 +112,7 @@ Bind off loosely.
 ## Offline storybook walkthrough
 
 1. Save a **Kahaani** recording and open its storybook. Existing Rasoi and Bunaai recordings can also have an independent book alongside their recipe or knitting pattern.
-2. Use local Whisper on 1–60 seconds of speech or paste a memory. Review the transcript, especially names. Optional [mm:ss] markers let you replay page sources.
+2. Use local Whisper on 1 second to 10 minutes of speech or paste a memory. Review the transcript, especially names. Optional [mm:ss] markers let you replay page sources.
 3. Select **Create three pages**. The app groups excerpts in narration order, then picks one of four original SVG illustrations using keywords. It does not invent new events. You can replace the art with a frame by pausing a video and choosing **Use current frame**.
 4. Edit the title and captions. Each source quote is taken from the reviewed transcript, which may differ from the original audio. Mark fictional additions using the retelling checkbox. Rebuilding from source replaces page edits.
 5. **Save book** stores the draft locally. **Print / PDF** uses browser printing. Long passages can span additional sheets. **Download offline book** creates a standalone HTML file with page text and embedded illustrations. Check consent before sharing selected video frames. The download excludes source media and transcript metadata. Deleting a clip removes its local drafts but leaves downloaded copies.

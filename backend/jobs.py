@@ -39,7 +39,7 @@ def install(app, connect, folder, cloud):
     def transcribe(uid: str, request: Request, language: str = Form(...)):
         if request.headers.get('x-andaaz-action') != 'transcribe':
             raise HTTPException(403, 'Confirm cloud processing in the app.')
-        if language not in ('hi-IN', 'en-IN', 'en-US'):
+        if language not in ('hi-IN', 'en-IN', 'en-US', 'auto'):
             raise HTTPException(400, 'Unsupported language.')
         with lock, connect() as db:
             if not db.execute('SELECT id FROM clips WHERE id=? AND bytes>0', (uid,)).fetchone():

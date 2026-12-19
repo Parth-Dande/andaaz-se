@@ -1,5 +1,9 @@
 # Live verification • 19 December 2026
 
+## Hindi voice check
+
+A synthetic Hindi cooking clip with an English loanword was submitted to Amazon Transcribe using hi-IN. The timestamped Devanagari transcript produced carrots (1 kg), milk (दो कप) and ghee (quantity left blank). Save, reload, job deletion and staging cleanup passed. A further live test sent the transcript through the English recipe prompt and verified four English steps with preserved timestamps, a blank amount for ghee, and a successful save and reload. Synthetic Hinglish and Spanish text also returned English steps. A separate frontend test simulated the single-click flow. Accuracy for arbitrary mixed-language speech is unverified.
+
 ## Latest live run
 
 The guarded app received **3/3 live Bedrock proposals** through `apac.amazon.nova-lite-v1:0` in Mumbai. Daily Nova Lite quotas were positive in Mumbai and Tokyo. A separate minimal global Nova 2 Lite prompt also worked. The app retained its APAC route.

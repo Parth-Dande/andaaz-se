@@ -33,3 +33,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .awsReview input[type=checkbox]{width:auto}
 .awsReview p{margin:8px 0}
 .awsReview li{margin:6px 0}
+
+.speechChoice{display:block;margin:14px 0 6px}
+.speechChoice select{display:block;width:100%;margin:6px 0;padding:10px;border:1px solid #ddcfba;border-radius:10px;background:white;color:inherit;font:inherit}
+.clip .rasoi .manual{display:block;float:none;margin:4px auto;background:none;border:0;text-decoration:underline;font-size:13px}
+.sourceWords summary{cursor:pointer;color:#84352f;font-weight:600;margin:14px 0}

@@ -98,7 +98,7 @@ export default function Pattern({clip,onSaved,bedrock}){
               run(async()=>changeText((await api('/listen?language='+language,'POST')).text))
             }}>Transcribe locally</button>
           </div>}
-          <span>{speech?'Use 1–60 seconds of audio or enter the lesson below. ':''}Use a separate line for each row.{clip.bytes>0 && ' Add [mm:ss] to link a row to the recording.'}</span>
+          <span>{speech?'Use 1 second to 10 minutes of audio or enter the lesson below. ':''}Use a separate line for each row.{clip.bytes>0 && ' Add [mm:ss] to link a row to the recording.'}</span>
           <textarea aria-label="Knitting transcript" placeholder={example} rows="9" disabled={busy} maxLength={12000} value={text} onChange={e=>changeText(e.target.value)}/>
           {!text && <button onClick={()=>changeText(example)} disabled={busy}>Try a sample scarf lesson</button>}
           <button className="cook" disabled={!text.trim()||busy} onClick={()=>{
