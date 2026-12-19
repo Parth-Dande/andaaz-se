@@ -1,8 +1,10 @@
 """Single-user, loopback-only recording library."""
 import json
+from contextlib import contextmanager
 import os
 from .cloud import Cloud
 from .jobs import install
+from .recipes import install_recipes
 import sqlite3
 from pathlib import Path
 from uuid import uuid4
@@ -33,10 +35,16 @@ def create_app(folder, cloud=None):
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
 
+    @contextmanager
     def connect():
         db = sqlite3.connect(folder / 'library.sqlite')
         db.row_factory = sqlite3.Row
-        return db
+        db.execute("PRAGMA foreign_keys=ON")
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
 
     with connect() as db:
         db.execute("""CREATE TABLE IF NOT EXISTS clips(
@@ -93,6 +101,7 @@ def create_app(folder, cloud=None):
         return FileResponse(folder / uid, media_type=row['mime'])
 
     install(app, connect, folder, cloud or Cloud(os.getenv('ANDAAZ_BUCKET')))
+    install_recipes(app, connect, folder)
 
     dist = ROOT / 'frontend/dist'
     if dist.exists():

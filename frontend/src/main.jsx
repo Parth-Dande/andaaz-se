@@ -1,3 +1,4 @@
+import Recipe from "./Recipe"
 import {Transcript} from './Transcript'
 import React, {useState, useEffect, useRef} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -79,6 +80,7 @@ function App(){
             <b>{c.mode}</b><h3>{c.title}</h3>
             {React.createElement(c.mime.startsWith('video')?'video':'audio',{controls:true,preload:'metadata',src:'/api/clips/'+c.id})}
             <Transcript clip={c} cloud={cloud} refresh={refresh}/>
+            {c.mode==="Rasoi" && <Recipe clip={c}/>}
           </div>)}
         </article>
       </div>
