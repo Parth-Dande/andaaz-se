@@ -1,0 +1,18 @@
+.sourceSwitch{display:flex;gap:10px;margin-bottom:15px}
+.sourceSwitch button{font-size:14px;padding:10px}
+form textarea{width:100%;font:inherit;padding:12px;border-radius:12px;background:white;border:1px solid #ddd3c4;resize:vertical;margin:8px 0}
+.guide>.tools,.guide dialog .tools,.step>.tools,.ingredient{flex-wrap:wrap;gap:6px;margin:10px 0}
+.ingredient input{flex:1;min-width:100px}
+.clip .guide .tools button{flex:1;min-width:88px;padding:10px}
+.clip .guide .tools button:first-child{background:#214d44;color:white}
+.guide dialog{max-width:560px;padding:20px}
+.guide progress{width:100%;accent-color:#214d44}
+.guide dialog p{font:28px/1.4 Georgia;margin:15px 0;overflow-wrap:anywhere}
+.guide dialog p.hint{font:17px/1.4 system-ui;background:#fcf0db;border-radius:10px;padding:12px}
+.guide dialog span{font-size:16px}
+.paper section{break-inside:avoid;border-top:1px solid #ccc;padding:12px 0}
+.paper h1{font-size:34px}
+.paper p{margin:6px 0}
+.film{margin:14px 0;color:#22564d}
+.film summary{cursor:pointer;font-size:14px;font-weight:600}
+.film video{margin-top:10px;border-radius:10px}

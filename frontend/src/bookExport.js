@@ -39,9 +39,13 @@ export async function renderBook(root,title){
 
 export async function standalone(root,title){
   const html=await renderBook(root,title)
+  downloadHTML(html,"Kahaani.html")
+}
+
+export function downloadHTML(html,filename){
   const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}))
   const link=document.createElement('a')
-  link.download='Kahaani.html'
+  link.download=filename
   link.href=url
   link.click()
   setTimeout(()=>URL.revokeObjectURL(url),30000)

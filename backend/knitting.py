@@ -164,7 +164,7 @@ def install_knitting(app, connect, folder):
             job = db.execute('SELECT result FROM jobs WHERE clip=?',(uid,)).fetchone()
         source = timed_lines(json.loads(job[0])['words']) if job and job[0] else ''
         with connect() as db:
-            sample = db.execute('SELECT source FROM samples WHERE clip=?',(uid,)).fetchone()
+            sample = db.execute('SELECT source FROM written_sources WHERE clip=?',(uid,)).fetchone()
         if not source and sample:
             source = sample[0]
         return dict(draft=json.loads(row[0]) if row else None, speech=not sample and speech_available(),

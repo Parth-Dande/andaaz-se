@@ -85,7 +85,7 @@ export default function Story({clip,onSaved}){
       <h2>{clip.title}</h2>
       <fieldset disabled={busy} className="recipeGrid">
         <div>
-          {clip.bytes===0?<span className="exampleTag">Text example · No recording</span>:React.createElement(video?'video':'audio',{src:base,controls:true,preload:'none',ref:player})}
+          {clip.bytes===0?<span className="exampleTag">{clip.mime==='text/plain'?'Text example':'Written notes'} · No recording</span>:React.createElement(video?'video':'audio',{src:base,controls:true,preload:'none',ref:player})}
           <h3>{clip.bytes?'Family recording':'Family story'}</h3>
           {speech && <div className="tools">
             <select aria-label="Story language" value={lang} onChange={e=>language(e.target.value)}>

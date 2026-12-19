@@ -53,3 +53,34 @@ class OfflineTests(unittest.TestCase):
         self.client.post('/api/clips',data={'title':'Voice note','mode':'Kahaani'},
                          files={'file':('voice.webm',wav,'audio/webm;codecs=opus')}).raise_for_status()
         self.assertEqual(self.client.get('/api/clips').json()[0]['mime'],'audio/webm')
+
+    def test_notes(self):
+        for mode,editor in [('Rasoi','recipe'),('Bunaai','pattern'),('Kahaani','story')]:
+            data={'title':'My lesson','text':'A cold winter morning.','mode':mode}
+            uid=self.client.post('/api/notes',data=data).json()['id']
+            path='/api/clips/'+uid
+            source=self.client.get(path+'/'+editor).json()
+            self.assertEqual(source['source'],data['text'])
+            self.assertFalse(source['speech'])
+            self.assertEqual(self.client.delete(path).status_code,204)
+        self.assertEqual(self.client.post('/api/notes',data={**data,'text':' '}).status_code,422)
+
+    def test_motion_and_pinning(self):
+        import imageio_ffmpeg
+        import subprocess
+        movie=self.folder/'change.mp4'
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-f','lavfi',
+                        '-i','color=black:s=160x120:d=3','-vf',"negate=enable='gte(t,1.5)'",
+                        '-an','-c:v','mpeg4',str(movie)],check=True)
+        uid=self.client.post('/api/clips',data={'title':'Change','mode':'Rasoi'},
+            files={'file':('change.mp4',movie.read_bytes())}).json()['id']
+        path='/api/clips/'+uid
+        moment=self.client.get(path+'/motion?at=1').json()['moment']
+        self.assertAlmostEqual(moment,1.5,delta=.25)
+        draft=self.client.post(path+'/recipe',json={'text':'[1] Add some ghee.'}).json()
+        draft['steps'][0]['pinned']=moment
+        self.client.put(path+'/recipe',json=draft).raise_for_status()
+        saved=self.client.get(path+'/recipe').json()['draft']
+        self.assertEqual(saved['steps'][0]['pinned'],moment)
+        self.assertEqual(saved['steps'][0]['start'],1)
+        self.assertEqual(saved['ingredients'][0]['amount'],'')

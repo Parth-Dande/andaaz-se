@@ -27,6 +27,8 @@ function App(){
   const [cloud,setCloud]=useState({enabled:false})
   const [mode,choose]=useState('Rasoi')
   const [clips,setClips]=useState([])
+  const [writing,write]=useState(false)
+  const [notes,setNotes]=useState('')
   const [file,setFile]=useState(null)
   const [busy,setBusy]=useState(false)
   const [recording,setRecording]=useState(false)
@@ -65,13 +67,15 @@ function App(){
       if(id) await request('clips/'+id,{method:'DELETE'})
       else if(sample) result=await request('samples/'+sample,{method:'POST'})
       else{
-        if(!file || !file.size || file.size>52428800) throw Error('Choose a non-empty recording up to 50 MB.')
+        if(!writing && (!file || !file.size || file.size>52428800)) throw Error('Choose a non-empty recording up to 50 MB.')
         const body=new FormData(form)
         body.set('mode',mode)
-        body.set('file',file)
-        result=await request('clips',{method:'POST',body})
+        if(writing) body.set('text',notes)
+        else body.set('file',file)
+        result=await request(writing?'notes':'clips',{method:'POST',body})
         form.reset()
-        setFile(null)
+        if(writing) setNotes('')
+        else setFile(null)
       }
       await refresh()
       if(result){search('');setLaunch(result.id)}
@@ -91,13 +95,18 @@ function App(){
       </section>
       <div className="columns">
         <form onSubmit={e=>change(e)}>
-          <h2>New recording</h2>
+          <h2>New memory</h2>
           <div className="tabs">{kinds.map(([name,label,Icon])=>
             <button type="button" key={name} disabled={disabled} aria-pressed={mode===name} onClick={()=>choose(name)}>
               <Icon/>{name}<span>{label}</span>
             </button>)}</div>
-          <label htmlFor="title">Recording title</label>
+          <div className="sourceSwitch">
+            <button type="button" aria-pressed={!writing} disabled={disabled} onClick={()=>write(false)}>Audio or video</button>
+            <button type="button" aria-pressed={writing} disabled={disabled} onClick={()=>write(true)}>Written notes</button>
+          </div>
+          <label htmlFor="title">Title</label>
           <input id="title" name="title" maxLength="80" required placeholder={kinds.find(k=>k[0]===mode)[3]}/>
+          {writing?<label>Your notes<textarea required maxLength={12000} value={notes} onChange={e=>setNotes(e.target.value)} rows="7" placeholder="Write or paste your memory here…"/></label>:<>
           <input type="file" hidden ref={input} accept=".wav,.m4a,.mp3,.mp4,.webm" onChange={e=>{if(e.target.files[0])setFile(e.target.files[0]);e.target.value=''}}/>
           <button type="button" className="drop" disabled={disabled} onClick={()=>input.current.click()}
             onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!disabled)setFile(e.dataTransfer.files[0])}}>
@@ -106,9 +115,9 @@ function App(){
           </button>
           {preview && React.createElement(file?.type.startsWith('video')?'video':'audio',{src:preview,controls:true,className:'preview'})}
           <Recorder onFile={setFile} onBusy={setRecording} report={report} disabled={disabled}/>
-          <span>Record with permission. Use 1–60 seconds for local transcription.</span>
+          <span>Record with permission. Use 1–60 seconds for local transcription.</span></>}
           {error && <p role="alert">{error}</p>}
-          <button className="save" disabled={disabled||!file}>{busy?'Updating…':'Save & open'} <ArrowRight size={18}/></button>
+          <button className="save" disabled={disabled||(writing?!notes.trim():!file)}>{busy?'Updating…':'Save & open'} <ArrowRight size={18}/></button>
         </form>
         <article>
           <h2>Family library <small>{clips.length}</small></h2>
@@ -119,12 +128,15 @@ function App(){
                 <Illustration scene={scene}/>{title}<span>{name}</span>
               </button>)}</div>
           </div>
+          <details className="film"><summary>Watch the offline preview · 55 seconds</summary>
+            <video controls muted preload="none" src="/preview.mp4" aria-label="Illustrated walkthrough of the sample results"/>
+          </details>
           {clips.length===0?<div className="first"><BookOpen/><h3>Start with a family memory</h3><span>Save a recording or try an example above. Your work will appear here.</span></div>:
           <div className="search"><Search size={16}/><input aria-label="Search library" placeholder="Search by title or collection" value={query} onChange={e=>search(e.target.value)}/></div>}
           {clips.length>0 && !clips.some(matches) && <p>No matching recordings or examples.</p>}
           {clips.map(c=><div className="clip" id={c.id} hidden={!matches(c)} key={c.id}>
             <button aria-label={'Delete '+c.title} disabled={disabled} onClick={e=>change(e,c.id)}><Trash2 size={18}/></button>
-            <b>{c.mode}{c.bytes===0?' · Example':''}</b><h3>{c.title}</h3>
+            <b>{c.mode}{c.mime==='text/plain'?' · Example':c.bytes===0?' · Notes':''}</b><h3>{c.title}</h3>
             <div className="savedList">{[['recipe_saved','Recipe'],['pattern_saved','Pattern'],['book_saved','Book']].map(([field,label])=>
               c[field]?<small key={field}><Check size={14}/>{label} saved</small>:null)}</div>
             {c.bytes>0 && React.createElement(c.mime.startsWith('video')?'video':'audio',{controls:true,preload:'metadata',src:'/api/clips/'+c.id})}

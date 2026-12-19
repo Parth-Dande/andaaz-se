@@ -6,7 +6,7 @@ from .cloud import Cloud
 from .jobs import install
 from .knitting import install_knitting
 from .stories import install_stories
-from .samples import install_samples
+from .samples import install_samples, install_notes
 from .recipes import install_recipes
 import sqlite3
 from pathlib import Path
@@ -113,6 +113,7 @@ def create_app(folder, cloud=None):
     install_knitting(app, connect, folder)
     install_stories(app, connect, folder)
     install_samples(app, connect)
+    install_notes(app, connect)
 
     dist = ROOT / 'frontend/dist'
     if dist.exists():

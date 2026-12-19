@@ -4,6 +4,16 @@ A family archive for winter recipes, knitting lessons and stories. Built for Win
 
 **Phase 3 • Offline Rasoi** turns a recording into an editable recipe. Upload a Rasoi clip, choose **Open recipe**, then transcribe locally or paste instructions. Review measurements, cooking cues and source frames before saving. **Phase 4 • Offline Bunaai** turns spoken knitting lessons into editable rows with stitch-count checks. **Phase 5 • Offline Kahaani** turns a family memory into a three-page illustrated storybook. [AWS transcription](docs/aws.md) is optional and disabled unless configured.
 
+## Offline edition
+
+After the initial dependency installation below, launch with `scripts/start-offline.sh`. The launcher rebuilds the frontend, binds only to localhost and disables AWS transcription. [Watch the 55-second illustrated preview](frontend/public/preview.mp4) or play it from the family library. It illustrates sample outputs with silent captions.
+
+Select **Written notes** for a new entry in any collection. Notes work without a recording or a speech model. A saved recipe or pattern can also provide the source for a separate book.
+
+- **Rasoi** lets you add, remove and move steps. The numbered selector beside each ingredient links it to a step. Move a step and its ingredient links move with it. For timestamped video, replay the phrase and inspect the largest visual change within three seconds on either side. Pin the current frame and save. The original speech time remains available. Motion can come from camera movement or a cut. Check the gesture yourself.
+- **Cook along** and **Follow rows** show one instruction at a time. Use original playback for timed recordings or read aloud using a compatible local English or Hindi system voice. The system voice does not imitate the speaker.
+- Download a standalone HTML recipe or pattern, or print it to PDF via the browser. Exports retain missing quantity and stitch-count warnings. They exclude the original media and raw transcript. Storybooks can include selected frames.
+
 ## Try it in a minute
 
 Once the app is running, choose **Winter halwa**, **Red scarf** or **First snow** in the family library. Each opens an editable text example without needing credentials, a model download or a microphone. Try changing seven scarf repeats to six. Saved examples reopen with your edits.

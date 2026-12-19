@@ -49,6 +49,7 @@ class Ingredient(BaseModel):
 
 
 class Step(BaseModel):
+    pinned: Optional[float] = Field(None, ge=0, le=86400)
     text: str = Field(max_length=1000)
     cue: str = Field(max_length=1000)
     start: Optional[float] = Field(default=None, ge=0, le=86400)
@@ -88,7 +89,7 @@ def extract(text):
             if len(steps) >= 200 or len(phrase) > 1000 or (start is not None and start > 86400):
                 raise HTTPException(422, 'Use up to 200 short steps and timestamps under 24 hours.')
             cue = CUE.search(phrase)
-            steps.append(dict(text=phrase, start=start, cue=cue[0] if cue else ''))
+            steps.append(dict(text=phrase, pinned=None, start=start, cue=cue[0] if cue else ''))
             prev = 0
             for match in MATCH.finditer(phrase):
                 name = next(n for n, pattern in INGREDIENTS.items() if re.fullmatch(pattern, match[0], re.I))
@@ -152,7 +153,7 @@ def install_recipes(app, connect, folder):
             job = db.execute('SELECT result FROM jobs WHERE clip=?', (uid,)).fetchone()
         source = timed_lines(json.loads(job[0])['words']) if job and job[0] else ''
         with connect() as db:
-            sample = db.execute('SELECT source FROM samples WHERE clip=?',(uid,)).fetchone()
+            sample = db.execute('SELECT source FROM written_sources WHERE clip=?',(uid,)).fetchone()
         if not source and sample:
             source = sample[0]
         return dict(draft=json.loads(row[0]) if row else None, source=source, speech=not sample and speech_available())
@@ -176,6 +177,27 @@ def install_recipes(app, connect, folder):
         with connect() as db:
             db.execute('INSERT OR REPLACE INTO recipes VALUES(?,?)', (uid, draft.model_dump_json()))
         return {'saved': True}
+
+    @app.get('/api/clips/{uid}/motion')
+    def motion(uid: str, at: float = Query(ge=0, le=86400)):
+        if not clip(uid).startswith('video/'):
+            raise HTTPException(404)
+        origin = max(0, at - 3)
+        command = [imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-v', 'error',
+                   '-protocol_whitelist', 'file,pipe', '-ss', str(origin), '-i', str(folder/uid),
+                   '-an', '-t', '6', '-vf', 'fps=4,scale=64:36,format=gray',
+                   '-f', 'rawvideo', 'pipe:1']
+        try:
+            pixels = subprocess.run(command, capture_output=True, check=True, timeout=12).stdout
+        except (OSError, subprocess.SubprocessError):
+            raise HTTPException(422, 'Cannot sample this video.')
+        size = 64*36
+        changes = []
+        for i in range(size, len(pixels)-size+1, size):
+            score = sum(abs(x-y) for x,y in zip(pixels[i-size:i], pixels[i:i+size])) / size
+            changes.append((score, origin + i//size/4))
+        score, moment = max(changes, default=(0,None))
+        return {'moment': moment if score >= 2 else None}
 
     @app.get('/api/clips/{uid}/frame')
     def frame(uid: str, at: float = Query(ge=0, le=86400)):

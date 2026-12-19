@@ -1,3 +1,4 @@
+import Guide from './Guide'
 import React, {useEffect, useRef, useState} from 'react'
 import {Spool, X, Play} from 'lucide-react'
 
@@ -85,7 +86,7 @@ export default function Pattern({clip,onSaved}){
       <h2>{clip.title}</h2>
       <div className="recipeGrid">
         <div>
-          {clip.bytes===0?<span className="exampleTag">Text example · No recording</span>:React.createElement(clip.mime.startsWith('video')?'video':'audio',{ref:player,controls:true,preload:'none',src:'/api/clips/'+clip.id})}
+          {clip.bytes===0?<span className="exampleTag">{clip.mime==='text/plain'?'Text example':'Written notes'} · No recording</span>:React.createElement(clip.mime.startsWith('video')?'video':'audio',{ref:player,controls:true,preload:'none',src:'/api/clips/'+clip.id})}
           <h3>1. Review the lesson</h3>
           {speech && <div className="tools">
             <select aria-label="Knitting lesson language" disabled={busy} value={language} onChange={e=>setLanguage(e.target.value)}>
@@ -135,6 +136,7 @@ export default function Pattern({clip,onSaved}){
             </div>)}
             <button disabled={pattern.rows.length>=100} onClick={()=>edit({rows:[...pattern.rows,{label:'Row '+(pattern.rows.length+1),stitches:'',start:null,repeats:null}]})}>+ Add row</button>
             <div className="finish">{field('finish','Finishing instructions')}</div>
+            <Guide clip={clip} draft={pattern} checks={checks} player={player} disabled={pattern.text!==text||checks.length!==pattern.rows.length}/>
             {warning && <span role="alert">{warning}</span>}
             {pattern.text!==text && <span>Rebuild to use your edited transcript.</span>}
             <button className="cook" disabled={pattern.text!==text} onClick={()=>run(async()=>{

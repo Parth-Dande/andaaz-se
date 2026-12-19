@@ -97,7 +97,7 @@ def install_stories(app, connect, folder):
                         source = json.loads(other[0])['text']
                         break
         with connect() as db:
-            sample = db.execute('SELECT source FROM samples WHERE clip=?',(uid,)).fetchone()
+            sample = db.execute('SELECT source FROM written_sources WHERE clip=?',(uid,)).fetchone()
         if not source and sample:
             source = sample[0]
         return dict(draft=json.loads(row[0]) if row else None,

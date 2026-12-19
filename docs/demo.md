@@ -2,6 +2,8 @@
 
 Use a fresh local library for filming to keep other family titles and recordings out of view. Get permission to record, process and publish any voices and images. A teammate can reenact the lesson. Label reenactments, example transcripts and processing cuts on screen.
 
+The [illustrated preview](../frontend/public/preview.mp4) shows offline sample results. It is a silent companion to this rehearsal. The competition recording still needs an actual product walkthrough and verified AWS evidence.
+
 ## Before recording
 
 - Run `scripts/check-offline.sh` from the repository root after installing dependencies. For a different environment, set PYTHON to its Python executable.
