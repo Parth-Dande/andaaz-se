@@ -2,7 +2,7 @@ import React,{useState} from 'react'
 
 const fields={recipe:['steps','text'],pattern:['rows','stitches'],story:['pages','body']}
 
-export default function Bedrock({clip,editor,draft,apply,player,disabled}){
+export default function Bedrock({route,clip,editor,draft,apply,player,disabled}){
   const [busy,setBusy]=useState(false)
   const [message,report]=useState('')
   const [proposal,setProposal]=useState(null)
@@ -10,14 +10,14 @@ export default function Bedrock({clip,editor,draft,apply,player,disabled}){
   const [collection,key]=fields[editor]
   async function review(){
     const frame=photo?player.current.currentTime:null
-    if(!confirm('Send the current '+editor+' lines'+(editor==='pattern'?' and stitch checks':'')+(photo?' and one video frame at '+frame.toFixed(1)+'s':'')+' to Amazon Bedrock for APAC processing? Usage may incur charges.'))return
+    if(!confirm('Send the current '+editor+' lines'+(editor==='pattern'?' and stitch checks':'')+(photo?' and one video frame at '+frame.toFixed(1)+'s':'')+' to Amazon Bedrock for processing in '+route.label+'? Usage may incur charges.'))return
     setBusy(true)
     report('')
     setProposal(null)
     try{
       const res=await fetch('/api/clips/'+clip.id+'/bedrock/'+editor,{
         method:'POST',headers:{'Content-Type':'application/json','X-Andaaz-Action':'bedrock'},
-        body:JSON.stringify({draft,frame})
+        body:JSON.stringify({draft,frame,region:route.region})
       })
       const data=await res.json()
       if(!res.ok)throw Error(typeof data.detail==='string'?data.detail:'Review unavailable. Check your draft.')
@@ -25,7 +25,7 @@ export default function Bedrock({clip,editor,draft,apply,player,disabled}){
     }catch(e){report(e.message)}finally{setBusy(false)}
   }
   return <section className="awsReview">
-    <b>Amazon Bedrock · Nova Lite</b>
+    <b>Amazon Bedrock · Nova Lite · {route.label}</b>
     {editor==='recipe' && clip.mime.startsWith('video/') && <label>
       <input type="checkbox" checked={photo} onChange={e=>include(e.target.checked)}/> Include current video frame
     </label>}

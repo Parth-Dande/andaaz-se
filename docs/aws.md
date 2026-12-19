@@ -72,19 +72,29 @@ Open http://127.0.0.1:8147 and select **Transcribe audio** on a recording to req
 
 ## Optional Bedrock review
 
-Launch with `scripts/start-trial.sh`. Create a draft and choose **Suggest edits with Bedrock**. The app asks before sending draft lines to Amazon Nova Lite via the APAC cross-region inference profile `apac.amazon.nova-lite-v1:0` from Mumbai. A pattern also includes the local stitch checks. For recipe videos only, selecting the frame checkbox sends one JPEG of the current moment. Review all content and get consent first. Saving or opening an editor alone does not request inference.
+Launch with `scripts/start-trial.sh`. Create a draft and choose **Suggest edits with Bedrock**. The app shows the destination and asks before sending draft lines to Amazon Nova Lite. The default is the APAC profile via Mumbai. A pattern also includes the local stitch checks. For recipe videos only, selecting the frame checkbox sends one JPEG of the current moment. Review all content and get consent first. Saving or opening an editor alone does not request inference.
 
 The model suggests instructions, stitch notation or page captions. Inspect and apply or discard the changes, then save separately. Source transcript, quotes, timestamps and measurement fields stay local to the editor and are not replaced by the model. Instruction text may itself contain names or quantities. Check model output against the source. No Bedrock image generation is included.
 
 The existing payment guard additionally checks both Amazon Bedrock and AmazonBedrockFoundationModels on paid-plan promotions. There are at most 40 attempts per rolling day per local database, including failed inference attempts. Each request is limited to 30 lines, 4,500 serialized text characters, one optional image and 1,000 output tokens. This does not cap the AWS bill.
 
-Use a scoped principal with bedrock:InvokeModel access to the inference profile and the permitted backing models. Account-level access is also required. To check status with the chosen profile, run:
+Set `ANDAAZ_BEDROCK_REGION` when starting the server to select one route. For example, `ANDAAZ_BEDROCK_REGION=ap-northeast-1 scripts/start-trial.sh` uses Tokyo for review and leaves S3 and Transcribe in their configured region. Reload the editor after changing routes. The app never retries in a different region.
+
+| Bedrock endpoint | Model or profile |
+| --- | --- |
+| ap-south-1, ap-southeast-1 | apac.amazon.nova-lite-v1:0 |
+| eu-central-1, eu-west-1 | eu.amazon.nova-lite-v1:0 |
+| ap-northeast-1, ap-southeast-2, us-east-1, us-west-2 | amazon.nova-lite-v1:0 (direct) |
+
+Use a scoped principal with bedrock:InvokeModel access to the selected model or the inference profile and its backing models. Account-level access is also required. To check status with the chosen profile, run:
 
 ```sh
-aws bedrock get-foundation-model-availability --region ap-south-1 --model-id amazon.nova-lite-v1:0
+region=${ANDAAZ_BEDROCK_REGION:-ap-south-1}
+aws bedrock get-foundation-model-availability --region "$region" --model-id amazon.nova-lite-v1:0
+aws service-quotas get-service-quota --region "$region" --service-code bedrock --quota-code L-45E0AD92 --query 'Quota.[QuotaName,Value,Adjustable]'
 ```
 
-If the account returns NOT_AUTHORIZED, investigate with AWS Support before retrying. Do not publish account details or request IDs. The live runner exits unsuccessfully if any model review fails, even if the local fallback saves correctly.
+An AUTHORIZED result alone cannot verify runtime access. Check the applied Nova Lite request and daily token limits in AWS Service Quotas for the same endpoint. If a required quota is zero and cannot be adjusted, contact AWS Support before rerunning. Include the region, model, quota code and private request IDs. For a pending account verification, follow the time window and contact instructions in the AWS response. Do not publish account details or request IDs. The live runner exits unsuccessfully if any model review fails, even if the local fallback saves correctly.
 
 ```sh
 .venv/bin/python -m backend.live_check --bedrock /path/recipe.wav /path/scarf.wav /path/story.wav

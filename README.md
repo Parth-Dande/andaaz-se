@@ -8,7 +8,7 @@ A family archive for winter recipes, knitting lessons and stories. Built for Win
 
 Use [the trial workflow](docs/aws.md#trial-workflow) for a credit check, private staging and a repeatable test through all three editors. Run `scripts/start-trial.sh` for the guarded AWS app on port 8147. Local mode remains available separately.
 
-[Bedrock review](docs/aws.md#optional-bedrock-review) offers opt-in draft edits in all three editors and an optional video frame for recipes. The latest live run was blocked by model authorization. The offline workflows and Transcribe remain usable.
+[Bedrock review](docs/aws.md#optional-bedrock-review) offers opt-in draft edits in all three editors and an optional video frame for recipes. The [regional tests](docs/live-results.md) found authorization and token quota blocks. The offline workflows and Transcribe remain usable.
 
 ## Offline edition
 

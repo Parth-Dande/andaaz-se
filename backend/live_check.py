@@ -72,8 +72,10 @@ def run_case(client, folder, cloud, mode, editor, content, bedrock=False):
             raise RuntimeError('Incomplete book.')
         assisted = False
         if bedrock:
+            route = client.get('/api/cloud').json()['bedrock']
+            print(mode, route['region'], route['model'], flush=True)
             result = client.post(path+'/bedrock/'+editor, headers={'X-Andaaz-Action':'bedrock'},
-                                 json={'draft':draft})
+                                 json={'draft':draft,'region':route['region']})
             if result.is_success:
                 draft = result.json()['draft']
                 assisted = True

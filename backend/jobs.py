@@ -7,6 +7,7 @@ from fastapi import Form, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from .cloud import REGION, audio
+from . import bedrock
 
 
 def install(app, connect, folder, cloud):
@@ -32,7 +33,7 @@ def install(app, connect, folder, cloud):
 
     @app.get('/api/cloud')
     def config():
-        return {'enabled': bool(cloud.bucket), 'region': REGION, 'bedrock': bool(cloud.bucket and cloud.trial)}
+        return {'enabled': bool(cloud.bucket), 'region': REGION, 'bedrock': bedrock.ROUTE if cloud.bucket and cloud.trial else False}
 
     @app.post('/api/clips/{uid}/transcribe')
     def transcribe(uid: str, request: Request, language: str = Form(...)):

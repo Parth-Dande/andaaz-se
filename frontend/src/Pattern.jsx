@@ -139,7 +139,7 @@ export default function Pattern({clip,onSaved,bedrock}){
             <div className="finish">{field('finish','Finishing instructions')}</div>
             <Guide clip={clip} draft={pattern} checks={checks} player={player} disabled={pattern.text!==text||checks.length!==pattern.rows.length}/>
             {warning && <span role="alert">{warning}</span>}
-            {bedrock && <Bedrock editor="pattern" clip={clip} player={player} draft={pattern} apply={edit} disabled={busy||pattern.text!==text}/>}
+            {bedrock && <Bedrock route={bedrock} editor="pattern" clip={clip} player={player} draft={pattern} apply={edit} disabled={busy||pattern.text!==text}/>}
             {pattern.text!==text && <span>Rebuild to use your edited transcript.</span>}
             <button className="cook" disabled={pattern.text!==text} onClick={()=>run(async()=>{
               setChecks(await api('','PUT',pattern))

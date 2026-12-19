@@ -16,16 +16,17 @@ test('Bedrock preview needs confirmation and separate application',async t=>{
   const root=createRoot(document.querySelector('#app'))
   t.after(()=>act(()=>root.unmount()))
   let applied, calls=0, allowed=false
-  globalThis.confirm=()=>allowed
+  globalThis.confirm=message=>{assert.match(message,/Tokyo/);return allowed}
   const draft={steps:[{text:'Stir'}]}
   globalThis.fetch=async(url,opts)=>{
     calls++
+    assert.equal(JSON.parse(opts.body).region,'ap-northeast-1')
     assert.equal(opts.headers['X-Andaaz-Action'],'bedrock')
     assert.equal(JSON.parse(opts.body).frame,null)
     return {ok:true,json:async()=>({draft:{steps:[{text:'Stir gently'}]},checks:[],review:'Verify'})}
   }
   await act(async()=>root.render(React.createElement(Component,{
-    clip:{id:'sample',mime:'audio/wav'},editor:'recipe',draft,apply:v=>{applied=v}
+    route:{region:"ap-northeast-1",label:"Tokyo"},clip:{id:'sample',mime:'audio/wav'},editor:'recipe',draft,apply:v=>{applied=v}
   })))
   const click=label=>act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent.includes(label)).click())
   await click('Suggest')

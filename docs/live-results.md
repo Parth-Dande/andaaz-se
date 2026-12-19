@@ -19,3 +19,17 @@ The automated suite separately covers simulated AWS errors, credit checks and of
 A separate three-clip trial verified live S3 and Transcribe processing and cleanup. All three Amazon Nova Lite requests returned “Operation not allowed.” The model availability API returned NOT_AUTHORIZED. **Live Bedrock reviews succeeded in 0 of 3 cases.** All three fallback drafts saved and reopened, and the staging bucket contained zero objects after the run.
 
 The automated suite uses simulated Bedrock responses to check output shape, preservation of source fields, explicit review, photo submission, denied access and credit eligibility. These tests do not demonstrate live model output quality.
+
+## Regional Bedrock checks
+
+AWS Service Quotas reported **zero daily Nova Lite tokens** (L-45E0AD92, Adjustable=false) in all eight regions checked for the test account. Credit eligibility passed. These observations apply to this account at test time.
+
+| Regions | Nova Lite availability authorization | Runtime observation |
+| --- | --- | --- |
+| Mumbai | NOT_AUTHORIZED | Earlier APAC request returned Operation not allowed |
+| Northern Virginia, Oregon | NOT_AUTHORIZED | No inference attempted in this regional check |
+| Tokyo, Sydney | AUTHORIZED | Direct inference initially reported pending verification, then a daily token limit |
+| Singapore, Ireland | AUTHORIZED | Regional profiles initially reported pending verification, then a daily token limit |
+| Frankfurt | AUTHORIZED | EU profile reported pending verification |
+
+With Mumbai S3 and Transcribe and Tokyo Bedrock, all three synthetic English recordings produced timestamped transcripts. All three reviews returned throttling errors. All fallback drafts saved and reopened, all test jobs were removed, and the bucket audit found zero objects. No live model response or live image review was validated.

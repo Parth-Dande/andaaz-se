@@ -97,3 +97,38 @@ class BedrockTests(unittest.TestCase):
         self.assertEqual(result.status_code,502)
         self.assertIn('Operation not allowed',result.json()['detail'])
         self.assertEqual(self.client.get(url).json()['draft'],draft)
+
+    def test_destination_consent_and_verification(self):
+        from .bedrock import destination
+        route = destination('ap-northeast-1')
+        with patch('backend.bedrock.ROUTE', route):
+            self.assertEqual(self.client.get('/api/cloud').json()['bedrock'],route)
+            _,api,draft=self.sample('Kahaani','story')
+            payload={'draft':draft,'region':'ap-south-1'}
+            self.assertEqual(self.client.post(api,headers=HEADERS,json=payload).status_code,409)
+            self.guard.assert_not_called()
+            payload['region']=route['region']
+            self.runtime.converse.side_effect=ClientError({'Error':{'Code':'AccessDeniedException',
+                'Message':'Your account is currently being verified. Private details'}},'Converse')
+            result=self.client.post(api,headers=HEADERS,json=payload)
+            self.assertEqual(result.status_code,502)
+            self.assertIn('verifying',result.json()['detail'])
+            self.assertNotIn('Private details',result.text)
+            self.assertEqual(self.cloud.session.client.call_args.kwargs['region_name'],'ap-northeast-1')
+            self.runtime.converse.assert_called_once()
+            self.assertEqual(self.runtime.converse.call_args.kwargs['modelId'],'amazon.nova-lite-v1:0')
+
+    def test_model_routes(self):
+        from .bedrock import destination
+        self.assertEqual(destination('ap-south-1')['model'],'apac.amazon.nova-lite-v1:0')
+        self.assertEqual(destination('eu-west-1')['model'],'eu.amazon.nova-lite-v1:0')
+        with self.assertRaises(ValueError):
+            destination('other')
+
+    def test_daily_limit(self):
+        _,api,draft=self.sample('Kahaani','story')
+        self.runtime.converse.side_effect=ClientError({'Error':{'Code':'ThrottlingException',
+            'Message':'Too many tokens per day, please wait before trying again.'}},'Converse')
+        result=self.client.post(api,headers=HEADERS,json={'draft':draft})
+        self.assertIn('daily token limit',result.json()['detail'])
+        self.runtime.converse.assert_called_once()
