@@ -111,7 +111,7 @@ def speech_available():
     return MODEL.is_file() and bool(importlib.util.find_spec('pywhispercpp')) and sys.version_info >= (3,10)
 
 
-def listen(path, language, knitting=False):
+def listen(path, language, knitting=False, story=False):
     if not speech_available():
         raise HTTPException(503, 'Install local Whisper or paste the transcript.')
     import numpy as np
@@ -121,6 +121,8 @@ def listen(path, language, knitting=False):
         model = Model(str(MODEL), context_params={'use_gpu': False}, print_progress=False)
         prompt = ('Knitting. Cast on stitches. Knit two, purl two. Edge stitches. Bind off.'
                   if knitting else 'Cooking recipe. Grate, butter, ghee, milk, carrots, sugar.')
+        if story:
+            prompt = ''
         segments = model.transcribe(samples, language=language, token_timestamps=True,
                                     max_len=1, split_on_word=True,
                                     initial_prompt=prompt if language=='en' else '')
@@ -173,7 +175,9 @@ def install_recipes(app, connect, folder):
 
     @app.get('/api/clips/{uid}/frame')
     def frame(uid: str, at: float = Query(ge=0, le=86400)):
-        if not clip(uid).startswith('video/'):
+        with connect() as db:
+            row = db.execute('SELECT mime FROM clips WHERE id=?', (uid,)).fetchone()
+        if not row or not row['mime'].startswith('video/'):
             raise HTTPException(404)
         cmd = [imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-v', 'error', '-protocol_whitelist',
                'file,pipe', '-ss', str(at), '-i', str(folder / uid), '-frames:v', '1',

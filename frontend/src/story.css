@@ -1,0 +1,23 @@
+.clip .kahaani .cook{background:#22564d}
+.kahaani b,.folio b{color:#22564d}
+.kahaani fieldset{padding:0;border:0;margin:0;min-width:0}
+.kahaani .tools{margin:10px 0;flex-wrap:wrap}
+.kahaani .tools .cook{flex:1;white-space:nowrap}
+.kahaani blockquote{margin:10px 0;padding-left:14px;border-left:3px solid #c48455;font:italic 19px/1.45 Georgia;overflow-wrap:anywhere}
+.kahaani .retelling{display:flex;align-items:center;gap:8px}
+.kahaani input[type=checkbox]{width:17px;height:17px;accent-color:#22564d}
+.kahaani svg[role=img],.folio img{display:block;width:100%;border-radius:8px}
+.folio{background:#fff8e8;border:1px solid #e4d1b4;padding:20px;margin:12px 0;border-radius:12px;overflow-wrap:anywhere}
+.folioTop{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:16px}
+.folio small{flex-shrink:0}
+.folio p{font:21px/1.55 Georgia,serif;color:#39261f;white-space:pre-wrap;margin:18px 0}
+.printBook{display:none}
+@media print{
+  body:has(.printBook)>:not(.printBook),body:has(.printBook) dialog,body:has(.printBook) dialog::backdrop{display:none!important}
+  body:has(.printBook){background:white;margin:0}
+  .printBook{display:block;color:#332520;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .printBook .folio{margin:0;padding:8mm;border:0}
+  .printBook .folio+.folio{break-before:page}
+  .printBook .folio svg,.printBook .folio img{display:block;width:100%;max-height:95mm;object-fit:contain}
+  .printBook .folio p{font-size:15pt;orphans:3;widows:3}
+}

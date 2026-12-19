@@ -1,0 +1,145 @@
+import React, {useRef, useState} from 'react'
+import {createPortal} from 'react-dom'
+import {BookOpen, X, Printer, Play} from 'lucide-react'
+import Illustration from './Illustration'
+import './story.css'
+import {standalone} from './bookExport'
+
+const scenes={snow:'Snowy cottage',tea:'Tea by the window',stars:'Moonlit hills',yarn:'Ball of wool'}
+const example='[00:00] The first snow came before sunrise.\n[00:04] Dadi gave me her warmest scarf.\n[00:08] We watched the stars together.'
+function Sheet({book,index,base}){
+  const page=book.pages[index]
+  return <section className="folio">
+    <div className="folioTop"><b>{book.title}</b><small>0{index+1} / 03</small></div>
+    {page.scene==='frame'?<img src={base+'/frame?at='+page.frame} alt="Selected video frame"/>:<Illustration scene={page.scene}/>}
+    <p dir="auto">{page.body}</p>
+    <small>{page.fictional?'Fictional retelling':'Family memory'} · {page.start!=null?'Source '+page.start+'s':'From the transcript'}</small>
+  </section>
+}
+
+export default function Story({clip}){
+  const dialog=useRef()
+  const player=useRef()
+  const printRoot=useRef()
+  const base='/api/clips/'+clip.id
+  const [text,setText]=useState('')
+  const [book,setBook]=useState(null)
+  const [index,select]=useState(0)
+  const [speech,setSpeech]=useState(false)
+  const [lang,language]=useState('en')
+  const [busy,setBusy]=useState(false)
+  const [error,report]=useState('')
+  const [status,setStatus]=useState('')
+  const [visible,show]=useState(false)
+  const page=book?.pages[index]
+  const video=clip.mime.startsWith('video')
+  const changed=book && book.text!==text
+
+  async function api(path='',method='GET',body){
+    const res=await fetch(base+'/story'+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    const data=await res.json()
+    if(!res.ok) throw Error(typeof data.detail==='string'?data.detail:'Check your title, transcript and page text.')
+    return data
+  }
+  async function run(task){
+    setBusy(true)
+    report('')
+    try{await task()}catch(e){report(e.message)}finally{setBusy(false)}
+  }
+  function open(){
+    dialog.current.showModal()
+    show(true)
+    if(status==='Unsaved edits') return
+    run(async()=>{
+      const data=await api()
+      setText(data.draft?.text || data.source)
+      setBook(data.draft)
+      setSpeech(data.speech)
+      select(0)
+      setStatus('')
+    })
+  }
+  function editText(value){setText(value);setStatus('Unsaved edits')}
+  function update(value){setBook(value);setStatus('Unsaved edits')}
+  function patch(fields){
+    update({...book,pages:book.pages.map((p,i)=>i===index?{...p,...fields}:p)})
+  }
+  async function pickFrame(){
+    const time=Math.floor(player.current.currentTime*1000)/1000
+    player.current.pause()
+    const res=await fetch(base+'/frame?at='+time)
+    if(!res.ok) throw Error('No frame here. Try an earlier moment or a drawn scene.')
+    patch({scene:'frame',frame:time})
+  }
+  async function print(){
+    player.current.pause()
+    await Promise.all([...printRoot.current.querySelectorAll('img')].map(img=>img.decode()))
+    window.print()
+  }
+  const incomplete=busy||changed||!book?.title.trim()||book?.pages.some(p=>!p.body.trim())
+  return <div className="rasoi kahaani">
+    <button className="cook" onClick={open}><BookOpen size={17}/> {clip.mode==='Kahaani'?'Open storybook':'Make a storybook'}</button>
+    <dialog ref={dialog} aria-label="Kahaani storybook" onClose={()=>{player.current.pause();show(false)}}>
+      <div className="recipeHead"><b>Kahaani</b><span role="status">{busy?'Working locally…':status}</span>
+        <button aria-label="Close storybook" onClick={()=>dialog.current.close()}><X size={18}/></button></div>
+      <h2>{clip.title}</h2>
+      <fieldset disabled={busy} className="recipeGrid">
+        <div>
+          {React.createElement(video?'video':'audio',{src:base,controls:true,preload:'none',ref:player})}
+          <h3>Family recording</h3>
+          {speech && <div className="tools">
+            <select aria-label="Story language" value={lang} onChange={e=>language(e.target.value)}>
+              <option value="en">English</option><option value="hi">Hindi</option><option value="auto">Detect language</option>
+            </select>
+            <button onClick={()=>{
+              if(text && !confirm('Replace the transcript with local speech recognition?')) return
+              run(async()=>editText((await api('/listen?language='+lang,'POST')).text))
+            }}>Transcribe locally</button>
+          </div>}
+          <span>{speech?'Use 1–60 seconds of audio or type a memory. ':''}Check names and quotes. Add [mm:ss] before a line to link it to the recording.</span>
+          <textarea aria-label="Story transcript" dir="auto" rows={7} maxLength={12000} placeholder={example} value={text} onChange={e=>editText(e.target.value)}/>
+          <button disabled={!text.trim()} className="cook" onClick={()=>{
+            if(book && !confirm('Rebuild all three pages? This replaces the current page edits and illustrations.')) return
+            run(async()=>{update(await api('','POST',{text}));select(0)})
+          }}>{book?'Rebuild from transcript':'Create three pages'}</button>
+          {book && <>
+            <h3>Page {index+1} source</h3>
+            <blockquote dir="auto">“{page.quote}”</blockquote>
+            {page.start!=null && <button onClick={()=>{
+              player.current.currentTime=page.start
+              player.current.play().catch(()=>report('Press play to hear the recording.'))
+            }}><Play size={12}/> Replay at {page.start}s</button>}
+            <span>This excerpt stays linked to the reviewed transcript, even when you edit the page.</span>
+          </>}
+        </div>
+        <div>
+          {!book?<><Illustration scene="snow"/><h3>Three pages in their own words</h3><p>Turn a memory into a book, choose an illustration for each page and print a family copy.</p></>:<>
+            <label>Book title<input value={book.title} maxLength={100} onChange={e=>update({...book,title:e.target.value})}/></label>
+            <div className="tools">{book.pages.map((_,i)=><button key={i} aria-pressed={index===i} onClick={()=>select(i)}>Page {i+1}</button>)}</div>
+            <Sheet book={book} index={index} base={base}/>
+            <div className="tools">
+              <select aria-label="Illustration" value={page.scene} onChange={e=>patch({scene:e.target.value,frame:null})}>
+                {Object.entries(scenes).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+                {page.scene==='frame' && <option value="frame">Video · {page.frame}s</option>}
+              </select>
+              {video && <button onClick={()=>run(pickFrame)}>Use current frame</button>}
+            </div>
+            <label>Page {index+1} text<textarea dir="auto" rows={4} maxLength={4000} value={page.body} onChange={e=>patch({body:e.target.value})}/></label>
+            <label className="retelling"><input type="checkbox" checked={page.fictional} onChange={e=>patch({fictional:e.target.checked})}/> Mark this page as a fictional retelling</label>
+            {changed && <span>Rebuild the book to apply transcript changes.</span>}
+            <div className="tools"><button disabled={incomplete} className="cook" onClick={()=>run(async()=>{
+              await api('','PUT',book);setStatus('Book saved locally')
+            })}>Save book</button>
+            <button className="cook" disabled={incomplete} onClick={()=>run(print)}><Printer size={16}/> Print / PDF</button></div>
+            <button disabled={incomplete} onClick={()=>run(()=>standalone(printRoot.current,book.title))}>Download offline book (.html)</button>
+            <span>Includes the page text and illustrations, including any selected video frames. The recording and transcript stay here.</span>
+          </>}
+        </div>
+      </fieldset>
+      {error && <p role="alert">{error}</p>}
+    </dialog>
+    {visible && book && createPortal(<div className="printBook" ref={printRoot}>
+      {book.pages.map((_,i)=><Sheet key={i} book={book} index={i} base={base}/>)}
+    </div>,document.body)}
+  </div>
+}

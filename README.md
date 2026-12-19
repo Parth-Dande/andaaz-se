@@ -2,7 +2,7 @@
 
 A family archive for winter recipes, knitting lessons and stories. Built for Winter Hacks 2026.
 
-**Phase 3 • Offline Rasoi** turns a recording into an editable recipe. Upload a Rasoi clip, choose **Open recipe**, then transcribe locally or paste instructions. Review measurements, cooking cues and source frames before saving. **Phase 4 • Offline Bunaai** turns spoken knitting lessons into editable rows with stitch-count checks. Kahaani currently organizes recordings. [AWS transcription](docs/aws.md) is optional and disabled unless configured.
+**Phase 3 • Offline Rasoi** turns a recording into an editable recipe. Upload a Rasoi clip, choose **Open recipe**, then transcribe locally or paste instructions. Review measurements, cooking cues and source frames before saving. **Phase 4 • Offline Bunaai** turns spoken knitting lessons into editable rows with stitch-count checks. **Phase 5 • Offline Kahaani** turns a family memory into a three-page illustrated storybook. [AWS transcription](docs/aws.md) is optional and disabled unless configured.
 
 ## Run locally
 
@@ -15,7 +15,7 @@ python3 -m venv .venv
 .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8146
 ```
 
-Open http://127.0.0.1:8146. Rebuild the frontend after edits. Run tests with `.venv/bin/python -m unittest -v`. Tests generate temporary WAV files.
+Open http://127.0.0.1:8146. Rebuild the frontend after edits. Run tests with `.venv/bin/python -m unittest -v`. Run the standalone book export test with `(cd frontend && npm test)`. Backend tests use temporary media files.
 
 The app accepts WAV, MP3, M4A, MP4 and WebM files up to 50 MiB. It checks file headers. Playback depends on browser codec support. Use trusted clips with consent. Local files and the SQLite index live in the ignored .data directory. This single-user prototype has no accounts or encryption at rest. Keep it on loopback. Local mode needs no cloud credentials. Cloud tests use simulated AWS responses.
 
@@ -63,6 +63,22 @@ Bind off loosely.
 
 **Scope.** The parser recognizes common English phrases and a limited set of Hindi and Hinglish phrases. The checker expects a single repeated sequence per row, excluding fixed edges. Enter zero for no edges. K and P require counts, such as K1 or P2. K2tog and SSK each decrease by one, KFB and YO each increase by one. A count match checks arithmetic only. Review garment fit, gauge and technique yourself. Split ranges into individual rows and manually review unsupported instructions. The app does not infer stitches from hand movements.
 
+## Offline storybook walkthrough
+
+1. Save a **Kahaani** recording and open its storybook. Existing Rasoi and Bunaai recordings can also have an independent book alongside their recipe or knitting pattern.
+2. Use local Whisper on 1–60 seconds of speech or paste a memory. Review the transcript, especially names. Optional [mm:ss] markers let you replay page sources.
+3. Select **Create three pages**. The app groups excerpts in narration order, then picks one of four original SVG illustrations using keywords. It does not invent new events. You can replace the art with a frame by pausing a video and choosing **Use current frame**.
+4. Edit the title and captions. Each source quote is taken from the reviewed transcript, which may differ from the original audio. Mark fictional additions using the retelling checkbox. Rebuilding from source replaces page edits.
+5. **Save book** stores the draft locally. **Print / PDF** uses browser printing. Long passages can span additional sheets. **Download offline book** creates a standalone HTML file with page text and embedded illustrations. Check consent before sharing selected video frames. The download excludes source media and transcript metadata. Deleting a clip removes its local drafts but leaves downloaded copies.
+
+Example transcript
+
+```text
+[00:00] The first snow came before sunrise.
+[00:04] Dadi gave me her warmest scarf.
+[00:08] We watched the stars together.
+```
+
 ## Six phases
 
 | Phase | Deliverable | Completion test |
@@ -71,7 +87,7 @@ Bind off loosely.
 | 2 • Implemented, live verification pending | Private S3 and Transcribe | Check credit balance and service access, transcribe one consented short clip and replay a timestamp. Show job errors and clean up cloud copies. |
 | 3 • Local implementation | Rasoi with Whisper, rule-based extraction and FFmpeg | Match “thoda sa” to nearby frames, keep unknown amounts blank and save a confirmed correction in the recipe. |
 | 4 • Local implementation | Bunaai with Whisper and stitch arithmetic | Extract spoken stitch counts and catch seven four-stitch repeats when only 24 working stitches fit. |
-| 5 | Kahaani | Turn one recording into three illustrated pages with traceable quotes, selected frames and print export. |
+| 5 • Local implementation | Kahaani with local illustrations and frame selection | Turn one recording into three illustrated pages with traceable quotes, selected frames and print export. |
 | 6 | Demo and submission | Test with a new user, show real AWS processing, verify public links and submit a video under three minutes with a writeup. |
 
 ## Credits

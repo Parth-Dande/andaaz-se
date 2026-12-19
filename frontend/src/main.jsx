@@ -1,3 +1,4 @@
+import Story from "./Story"
 import Pattern from "./Pattern"
 import Recipe from "./Recipe"
 import {Transcript} from './Transcript'
@@ -83,6 +84,7 @@ function App(){
             <Transcript clip={c} cloud={cloud} refresh={refresh}/>
             {c.mode==="Rasoi" && <Recipe clip={c}/>}
             {c.mode==="Bunaai" && <Pattern clip={c}/>}
+            <Story clip={c}/>
           </div>)}
         </article>
       </div>
