@@ -1,3 +1,4 @@
+import Animal from './Animal'
 import React,{useId} from 'react'
 
 // No model-supplied tag names, attributes, CSS, URLs or path strings.
@@ -11,6 +12,7 @@ const spark='M0 -12 Q1 -1 10 0 Q1 1 0 12 Q-1 1 -10 0 Q-1 -1 0 -12Z'
 
 function Cast({actor:a,character:c}){
   if(!c)return null
+  if(['rabbit','turtle'].includes(c.look))return <Animal actor={a} character={c}/>
   const skin=color(c.skin),hair=color(c.hair),coat=color(c.coat),accent=color(c.accent)
   const {look}=c,animal=['cat','dog','fox','bear','rabbit','bird'].includes(look)
   const moving=['walk','jump'].includes(a.pose),sitting=a.pose==='sit'
@@ -83,6 +85,34 @@ function Leaves({fill}){
 function Detail({kind:k,fill:f}){
   const dark=shade(f,-.26), light=shade(f,.38)
   switch(k){
+    case 'trail':return <path d="M-50 -20Q-20 -50 8 -15T50 -24V48Q12 63 -9 32T-50 42Z" fill={f}/>
+    case 'finish':return <>
+      {[-46,46].map(x=><g key={x}><path d={`M${x} -46V50`} stroke="#704331" strokeWidth="3"/>
+        <circle cx={x} cy="-47" r="3" fill={f}/></g>)}
+      <path d="M-46 -44Q0 -32 46 -44V-23Q0 -11 -46 -23Z" fill={f}/>
+      {repeat(24,i=><rect x={-46+(i%12)*7.67} y={-42+Math.floor(i/12)*8+6*Math.sin((i%12+.5)*Math.PI/12)}
+        width="7.8" height="8.1" fill={(i+Math.floor(i/12))%2?cream:ink}/>)}
+      <path d="M-46 46H46" stroke={cream} strokeWidth="4" strokeDasharray="5 2"/>
+    </>
+    case 'key':return <g transform="rotate(-24)" stroke="#754226" strokeWidth="3">
+      <path fill={f} d="M-8 -7H46V18H34V6H25V15H13V7H-8Z"/>
+      <circle cx="-25" r="20" fill={f}/><circle cx="-25" r="9" fill="#674535"/>
+      <path d="M-34 -11Q-24 -18 -18 -13M-5 -3H39" stroke={cream} fill="none"/>
+    </g>
+    case 'locker':return <>
+      <rect x="-50" y="-50" width="100" height="100" rx="5" fill={dark}/>
+      <rect x="-46" y="-47" width="91" height="94" fill={f} rx="3"/>
+      <path d="M-33 -36H31M-33 -31H31M-33 -26H31M-32 32H30M-32 37H30" stroke={dark} strokeWidth="2"/>
+      <rect x="-19" y="-19" width="38" height="8" rx="1" fill={cream}/>
+      <path d="M31 0V12" stroke={cream} strokeWidth="7" strokeLinecap="round"/>
+    </>
+    case 'note':return <g transform="rotate(-10)"><path d="M-43 -49H20L43 -26V47H-43Z" fill={f} stroke="#B38654" strokeWidth="2"/>
+      <path d="M20 -49V-26H43" fill={dark}/><path d="M-28 -11H25M-28 3H18M-28 17H8" stroke="#855A37" strokeWidth="4"/></g>
+    case 'clock':return <><circle r="49" fill={dark}/><circle r="42" fill={cream}/>
+      {repeat(12,i=><path transform={`rotate(${30*i})`} d="M0 -32V-38" stroke={ink} strokeWidth="3"/>)}
+      <path d="M-5 -21L0 0L-26 -15" stroke={ink} strokeWidth="5" strokeLinecap="round" fill="none"/><circle r="5" fill={f}/></>
+    case 'rain':return <g opacity=".62" stroke={f} strokeWidth=".32" strokeLinecap="round">
+      {repeat(156,i=><path d={`M${noise(i,11)*100-50} ${noise(i,15)*100-50}l-1.3 3.4`}/>)}</g>
     case 'tree':case 'pine':return <>
       <path d="M-12 50L-6 -28L4 -29L11 50Z" fill="#824634"/>
       <path d="M-3 40L-1 -20M0 18L23 -8M-2 11L-25 -7" stroke="#ac6942" strokeWidth="4" fill="none"/>
@@ -143,7 +173,7 @@ function Prop({item}){
 
 function Landscape({scene:s,seed}){
   const night=s.light==='night', river=['river','sea'].includes(s.place)
-  const land=color(s.ground),sky=color(s.sky),mist=night?'#8e93b3':cream
+  const land=s.place==='forest'?shade(s.ground,.23):color(s.ground),sky=color(s.sky),mist=night?'#8e93b3':cream
   const distant=shade(land,night?-.48:.22)
   if(s.place==='room')return <>
     {repeat(18,i=><path d={`M${i*50} 0v410`} stroke={cream} opacity=".14" strokeWidth="12"/>)}
@@ -170,6 +200,15 @@ function Landscape({scene:s,seed}){
       {repeat(52,i=><rect x={noise(i,8)*800} y={355+noise(i,4)*80} width={10+noise(i)*61} height={2+noise(i)*4} rx="3" fill={mist} opacity={.15+noise(i)*.53}/>)}</>:
       <path d="M510 339Q230 357 444 423Q644 486 317 600H805Q840 465 535 404Q315 363 552 339Z" fill={mist} opacity=".28"/>}
     {s.place!=='snow'&&repeat(85,i=><path transform={`translate(${noise(i,8)*800} ${(river?485:366)+noise(i,6)*(river?104:200)})`} d="M-4 -5L0 0L4 -8" strokeWidth="2.5" fill="none" stroke={i%2?mist:ink} opacity=".28"/>)}
+    {s.place==='forest'&&<>
+      <path d="M0 376 Q240 335 454 379T800 385V530Q564 488 385 522T0 503Z" fill="#edc48e" opacity=".82"/>
+      {repeat(49,i=><ellipse cx={noise(i,11)*800} cy={376+noise(i,seed)*129} rx={2+noise(i,14)*9} ry="2.5" fill={i%2?cream:ink} opacity=".22"/>)}
+      {[-1,1].map(d=><g key={d} transform={d===1?'translate(800) scale(-1 1)':''}>
+        <path d="M0 -20H98Q39 204 89 346L123 380L0 376Z" fill="#634536"/>
+        <path d="M30 349Q8 152 54 9M58 291Q31 194 81 25" stroke="#956342" strokeWidth="10" fill="none"/>
+        {repeat(9,i=><g transform={`translate(${i*30} ${noise(i,seed)*100-i*12}) scale(1.95)`}><Leaves fill={i%2?'#376752':'#52844d'}/></g>)}
+      </g>)}
+    </>}
     {s.place==='snow'&&repeat(76,i=><circle cx={noise(i,9)*800} cy={noise(i)*580} r={2+noise(i,2)*4} fill="#fffdf6"/>)}
   </>
 }
@@ -186,7 +225,7 @@ function Border({scene:s,seed}){
   })}</>
 }
 
-function Vector({line}){
+export function Vector({line}){
   const points=line.points.slice(0,32).map(([x,y])=>span(x,800)+','+span(y,600)).join(' ')
   return line.width?<polyline points={points} stroke={color(line.color)} strokeWidth={span(line.width,24)} fill="none" strokeLinejoin="round" strokeLinecap="round"/>:
     <polygon points={points} fill={color(line.color)}/>
@@ -196,9 +235,27 @@ function StoryArt({plan,scene}){
   const id='art'+useId().replace(/[^a-zA-Z0-9]/g,'')
   const seed=[...plan.environment+scene.description].reduce((n,c)=>(n*31+c.charCodeAt(0))%9973,0)
   const sky=color(scene.sky)
-  const actor=scene.actors[0]
+  const actors=scene.actors.slice(0,6).map(a=>({...a}))
+  // Separate overlapping silhouettes along the baseline, preserving left/right order.
+  const row=[...actors].sort((a,b)=>a.x-b.x)
+  for(let i=1;i<row.length;i++){
+    const a=row[i-1],b=row[i]
+    if(Math.abs(a.y-b.y)>96)continue
+    const gap=Math.min(274,770/row.length)
+    if(b.x-a.x<gap){
+      const mid=Math.max(150+gap/2,Math.min(650-gap/2,(a.x+b.x)/2))
+      a.x=mid-gap/2
+      b.x=mid+gap/2
+    }
+  }
+  const actor=actors[0]
   const objects=scene.objects.slice(0,24).map(o=>{
     // Reserve clear sky for flying objects and connect carried props to the hand.
+    if(o.kind==='finish'){
+      // Normalize a tiny marker into a readable banner anchored at the same ground point.
+      const h=Math.max(268,o.h),w=Math.max(280,o.w)
+      return {...o,h,w,x:Math.min(800-w/2,Math.max(w/2,o.x)),y:Math.max(h/2,o.y-(h-o.h)/2)}
+    }
     if(o.kind==='bridge'&&scene.place==='river')return {...o,y:365}
     if(o.kind==='boat'&&['river','sea'].includes(scene.place))return {...o,y:Math.min(420,Math.max(357,o.y))}
     if(o.kind==='umbrella'&&actor&&Math.abs(actor.x-o.x)<160){
@@ -230,13 +287,13 @@ function StoryArt({plan,scene}){
     <g clipPath={`url(#${id}canvas)`}>
     <rect width="800" height="600" fill={`url(#${id}sky)`}/>
     <Landscape scene={scene} seed={seed}/>
-    {objects.map((o,i)=>o.kind!=='lantern'&&<Prop item={o} key={i}/>)}
+    {objects.map((o,i)=>!['lantern','key','note'].includes(o.kind)&&<Prop item={o} key={i}/>)}
     {scene.paths.slice(0,12).map((p,i)=><Vector key={i} line={p}/>)}
     {kite&&actor&&<path d={`M${actor.x+(actor.face==='left'?-1:1)*actor.height*(actor.pose==='reach'?.37:.2)} ${actor.y-actor.height*(actor.pose==='reach'?.55:.32)} Q${kite.x} ${kite.y+130} ${kite.x} ${kite.y}`} fill="none" stroke={ink} strokeWidth="2.5" opacity=".78"/>}
     {carried&&<Prop item={{...carried,x:actor.x+(actor.face==='left'?1:-1)*actor.height*.29,y:actor.y-actor.height*.29,
       w:Math.min(carried.w,actor.height*.36),h:Math.min(carried.h,actor.height*.43)}}/>}
-    {scene.actors.slice(0,6).map(a=><Cast actor={a} character={plan.cast.find(c=>c.name===a.name)} key={a.name}/>)}
-    {objects.map((o,i)=>o.kind==='lantern'&&<Prop item={o} key={i}/>)}
+    {actors.map(a=><Cast actor={a} character={plan.cast.find(c=>c.name===a.name)} key={a.name}/>)}
+    {objects.map((o,i)=>['lantern','key','note'].includes(o.kind)&&<Prop item={o} key={i}/>)}
     <Border scene={scene} seed={seed}/>
     <rect width="800" height="600" fill={`url(#${id}paper)`}/>
     </g>

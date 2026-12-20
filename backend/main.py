@@ -63,7 +63,7 @@ def create_app(folder, cloud=None):
         if request.headers.get('sec-fetch-site') == 'cross-site':
             return Response(status_code=403)
         response = await call_next(request)
-        if request.url.path.startswith('/api/'):
+        if request.url.path.startswith('/api/') or request.url.path in ('/','/index.html'):
             response.headers['Cache-Control'] = 'no-store'
             response.headers['X-Content-Type-Options'] = 'nosniff'
         return response

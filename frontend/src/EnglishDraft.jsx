@@ -20,8 +20,8 @@ export function useEnglishDraft({clip,editor,bedrock,choice,api,onSaved,setText,
         }finally{await onSaved()}
       }
       if(!source.trim()) throw Error('No speech detected. Enter the source words to continue.')
-      setProgress('Translating and writing your storybook…')
-      const result=await requestDraft('/api/clips/'+clip.id,editor,bedrock.region,source)
+      setProgress('Translating your words')
+      const result=await requestDraft('/api/clips/'+clip.id,editor,bedrock.region,source,setProgress)
       setProgress('Preparing the storybook…')
       await apply(result)
     }finally{setProgress('')}
@@ -38,7 +38,7 @@ export function EnglishDraft({flow,clip,bedrock,text,run,busy,existing,label}){
         <option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">English (India)</option>
         <option value="en-US">English (US)</option><option value="auto">Detect language</option>
       </select>}
-    {audio?<span>Amazon Transcribe processes the recording. Review the words before generation. Charges may apply.</span>:<span>Bedrock ({bedrock.label}) translates the text and creates an English {label}. {bedrock.region==='ap-south-1'?'Three calls including illustrations':'Two calls'} may incur charges.</span>}
+    {audio?<span>Amazon Transcribe processes the recording. Review the words before generation. Charges may apply.</span>:<span>Bedrock ({bedrock.label}) translates the text and creates an English {label}. {bedrock.region==='ap-south-1'?'Two text calls plus one cover call, with one possible recovery call':'Two calls'} may incur charges.</span>}
     <button className="cook" disabled={busy||(!text.trim()&&!audio)} onClick={()=>{
       if(existing&&!confirm('Replace current edits with a new English '+label+'?'))return
       run(()=>flow.generate(text))

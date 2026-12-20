@@ -4,7 +4,7 @@ A family archive for winter recipes and stories. Built for Winter Hacks 2026.
 
 Turn a recording or written notes into a **Rasoi** recipe or a **Kahaani** illustrated storybook. Save drafts locally and export them for family members.
 
-[How to run](#how-to-run) · [Four-run demo](#three-rehearsals-and-a-final-story) · [Copy the AI startup prompt](#ai-startup-prompt) · [What passed](#tested) · [What still needs testing](#still-to-test)
+[How to run](#how-to-run) · [AWS budget](#aws-budget) · [Copy the AI startup prompt](#ai-startup-prompt) · [What passed](#tested) · [What still needs testing](#still-to-test)
 
 ## How to run
 
@@ -57,10 +57,8 @@ scripts/start-trial.sh on port 8147. It checks credits and may create a
 private staging bucket. Keep the checks enabled. Do not upload recordings,
 run paid inference or print credentials or account identifiers during startup.
 
-If I specifically request the four-run AWS demo, start the server with
-ANDAAZ_FOUR_RUNS=1 scripts/start-trial.sh instead. Check that /api/cloud
-reports fourRuns=true and read /api/demo-budget. Report remaining counts.
-Never reset counters or spend a rehearsal when checking startup.
+Check /api/budget for remaining local headroom in AWS mode.
+Preserve the SQLite spending history and keep the $10 guard enabled.
 
 Verify that the home page loads and GET /api/cloud on the same port
 reports the requested mode. For AWS, also check that bedrock is configured.
@@ -81,30 +79,15 @@ scripts/start-trial.sh
 
 Open [http://127.0.0.1:8147](http://127.0.0.1:8147). The launcher checks credits and can create a private staging bucket. Usage can incur charges. Run one mode at a time when sharing the same library.
 
-**English drafts** — The Mumbai configuration uses two guarded calls to Amazon Nova Pro via APAC. The first translates the transcript. The second edits that English text into a recipe or three- or six-page storybook. In Mumbai, a new story also requests all page illustrations in one additional call. Normal mode counts all attempts, including failures, toward a local limit of 40 calls in a rolling 24-hour window. The app checks for two slots before translation and shows the earliest local retry time when blocked. Illustration generation checks its own slot after the text is ready. Original words remain available for editing. Recipe playback links are omitted when translation changes the segment count. Story quotes and times come from the original passages. Other configured regions use Nova Lite.
+**English drafts** — The Mumbai configuration uses two guarded calls to Amazon Nova Pro via APAC. The first translates the transcript. The second edits that English text into a recipe or three- or six-page storybook. In Mumbai, new recipes and stories also request one cover using the complete edited work. Each model call starts with fresh instructions and only this project’s context. No separate reset call is needed. The app checks available budget before generating. Original words remain available for editing. Recipe playback links are omitted when translation changes the segment count. Story quotes and times come from the original passages. Other configured regions use Nova Lite.
 
 **Optional review** uses Nova Lite for both collections. Choose **Suggest edits with Bedrock**, confirm processing, inspect the proposal and apply or discard it. Save separately. See [AWS setup and model access](docs/aws.md#optional-bedrock-review).
 
-## Three rehearsals and a final story
+## AWS budget
 
-After [AWS setup](docs/aws.md#trial-workflow), start the Mumbai demo from the repository root. Stop any other server using the same library first.
+Start with `scripts/start-trial.sh`. The AWS header displays the estimated remaining amount under a **$10 local limit**. A shared SQLite ledger replaces the four-run, daily request and transcription counters. It includes conservative reserves for older attempts. The displayed amount can differ from the AWS bill. [How reservations work](docs/aws.md#local-budget).
 
-```sh
-ANDAAZ_FOUR_RUNS=1 scripts/start-trial.sh
-```
-
-Open [Andaaz Se](http://127.0.0.1:8147) and select **Story**. The header shows the remaining allowances. If the counter is missing after switching modes, save your work and refresh the page.
-
-| Action | Allowance for the whole demo |
-| --- | --- |
-| Transcribe a recording | 4 attempts. Typed notes skip this step. |
-| Create or rebuild an English draft | 4 translations and 4 editing passes shared by recipes and stories |
-| Illustrate a whole book | 4 requests, one per uncached book regardless of page count |
-| Redraw one page or request a Bedrock review | 3 requests shared across both actions |
-
-**Keep the last transcription, draft and illustration set for the final recording.** The app counts attempts, including failed requests. Restarting preserves the counters. Opening a saved book or downloading it uses no allowance. To change one image, use **Regenerate illustration** on that page and save the book again.
-
-The [four-run estimate](docs/aws.md#four-run-mode) is about $0.50 for four four-minute recordings, four illustrated books and three redraws under the documented assumptions. S3, taxes and earlier activity are separate. The $10 target is a planning budget. AWS charges can vary.
+Progress bars show the current task. Leave the tab open while processing. The first English storybook saves automatically. Choose **Save book** after editing, rebuilding or changing a picture. If a scene fails validation, the app keeps the other pictures and lets you try the affected page separately. Existing pictures survive a failed redraw.
 
 English stories get six pages when the transcript has 180 or more words, or at least 60 words and a timestamp at or beyond two minutes. Short and local books keep three pages. For a 3–4 minute narration, tell six connected moments, pausing between them. Name the characters, describe a recurring object and close with a concrete image or action.
 
@@ -112,8 +95,8 @@ English stories get six pages when the transcript has 180 or more words, or at l
 
 | Check | Result |
 | --- | --- |
-| Automated suite | `scripts/check-offline.sh` passed 56 backend tests, 12 frontend tests and the production build. AWS responses are simulated in this suite. |
-| Six-page demo · simulated | Verified transcript timing, generation, save and reopen, HTML export, persistent counters and rejection of a fifth draft. Verified the counter in the running browser without a paid generation. |
+| Automated suite | `scripts/check-offline.sh` passed 59 backend tests, 12 frontend tests and the production build. AWS responses are simulated in this suite. |
+| Six-page demo · simulated | Verified transcript timing, generation, save and reopen, HTML export, budget persistence and rejection of over-budget requests. |
 | Recipe · live Nova Pro | A saved two-minute Hindi transcript produced a five-step English recipe. It kept both ghee additions, optional sugar in the method and the final two-minute roast. |
 | Story · live Nova Pro | Synthetic Hindi notes produced an English title and three illustrated pages. The original Hindi quotes and timestamps survived saving and reopening. |
 | Custom art | A synthetic English recording passed S3, Transcribe, review, Nova Pro, illustrated export and reopening. Hinglish notes passed. Hindi art passed local replay after a hairstyle correction. See [run details](FINAL.md#verification). |
@@ -140,6 +123,12 @@ Select **Type notes** for a new entry in any collection. Notes work without a re
 - **Cook along** shows one instruction at a time. Use original playback for timed recordings or read aloud using a compatible local English or Hindi system voice. The system voice does not imitate the speaker.
 - Download a standalone HTML recipe, or print it to PDF via the browser. Exports retain missing quantity warnings. They exclude the original media and raw transcript. Storybooks can include selected frames.
 
+## Recipe illustrations
+
+In Mumbai, **Make recipe** sends the complete English method, cues and ingredients to Nova Pro for one cover of the finished dish. Each step uses a built-in technique diagram unless you request custom artwork. The diagrams illustrate utensils and actions. Always check the written instructions for quantities and details.
+
+Use **Illustrate finished dish** on an older recipe, **Regenerate cover** to update it after edits, or **Illustrate step** for a custom picture. New Mumbai recipes save automatically. Save later changes manually. Cooking steps keep their pictures and replay times when reordered. Cook along uses the step illustrations. HTML and PDF include the cover and steps.
+
 ## Make an English recipe
 
 1. Select **Recipe**. Record and stop, choose **Upload file**, or select **Type notes**. The app assigns a temporary title automatically.
@@ -157,14 +146,14 @@ Choose **Story**. The library title is optional. Record, upload or use **Type no
 
 ### Custom illustrations
 
-In AWS mode via Mumbai, **Create English storybook** automatically illustrates every page. Nova Pro designs the cast and setting together, then places the characters and props in each scene. React draws each validated plan as an 800 × 600 SVG. Watch the progress message and review each page against its source.
+In Mumbai, **Create English storybook** requests one cover for page 1 using every English page. Later pages use built-in artwork. These generic illustrations may not match every detail. Select a different picture or a video frame, or request a custom drawing for a specific page.
 
-- To revise one page, enter up to 200 characters in **Illustration changes** and press **Regenerate illustration**. Each revision uses one paid request. Choose **Save book** to keep the result.
-- For older drafts, use **Illustrate all pages** or **Illustrate this page**. If a drawing fails, the text remains editable. Use the illustration selector or a video frame instead. Offline books use local art.
+- Use **Illustrate cover** for an older book without artwork. Use **Change picture on page** to request a revision. Page 1 uses the whole story. Other pages focus on their passage. Select **Save book** to keep revisions.
+- A new project normally uses two text requests and one cover request, with one possible recovery call per drawing. Reopening a saved project uses no inference.
 - **Download offline book** embeds the drawings in HTML. **Print / PDF** includes them too. Check images before sharing. Unusual props and poses can be approximate.
-- The three drawings for our English sample cost an estimated $0.00442 together, below the $0.03 target. Actual usage varies. Transcription, text generation and revisions are separate. See [metering and limits](docs/aws.md#storybook-art).
+- A three-page live run with individual scene prompts cost an estimated $0.00966 for the illustrations. [Metering and limits](docs/aws.md#storybook-art).
 
-Opening a saved book is local. Expand **Review or correct source words** to edit the transcript, regenerate in English or **Build locally**. Regeneration requires new calls. For fully offline work, start the offline launcher and choose **Save & open**.
+Opening a saved book is local. Expand **Review transcript** to edit the transcript, regenerate in English or **Build locally**. Regeneration requires new calls. For fully offline work, start the offline launcher and choose **Save & open**.
 
 Record with permission. Recordings stop just before 10 minutes. Transcription accepts 1 second to 10 minutes, up to 50 MiB. Longer transcripts may need shortening to fit 12,000 characters or 200 recipe steps. The separate Bedrock review accepts up to 30 entries and 4,500 serialized characters. Deleting a library entry removes its local drafts.
 
@@ -220,3 +209,7 @@ Example transcript
 ## Credits
 
 Audio extraction uses [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) and [FFmpeg](https://ffmpeg.org/legal.html). Built with assistance from OpenAI Codex. Icons from [Lucide](https://lucide.dev/license). Frontend dependencies are listed in frontend/package-lock.json and backend dependencies in backend/requirements.txt.
+
+### Illustration recovery
+
+If Nova Pro reports an invalid ToolUse sequence, the app requests plain JSON once for that same picture. It keeps the scene prompt and drawing schema, validates the result as usual and checks credits and the local budget again. The failed request keeps its conservative reservation because it returned no token counts. This can mean two calls per affected picture. Throttling, access errors and invalid returned drawings do not trigger this recovery.

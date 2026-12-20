@@ -17,8 +17,10 @@ for(const [editor,audio,long] of [['story',true,false],['story',false,false],['s
     const passages=['Snow fell.','Tea was served.','Stars appeared.']
     if(long)passages.push('A bird flew.','It sang.','Dawn came.')
     const clips=[],actions=[]
+    let saved
     globalThis.fetch=async(url,opts={})=>{
       const reply=data=>({ok:true,json:async()=>data})
+      if(url==='/api/budget')return reply({remaining:9.50,limit:10})
       if(url==='/api/cloud') return reply({enabled:true,region:'ap-south-1',bedrock:{region:'ap-south-1',label:'APAC via Mumbai'}})
       if(url==='/api/clips'&&!opts.method)return reply([...clips])
       if(url===(audio?'/api/clips':'/api/notes')){
@@ -36,13 +38,21 @@ for(const [editor,audio,long] of [['story',true,false],['story',false,false],['s
         assert.equal(opts.headers['X-Andaaz-Action'],'bedrock')
         const request=JSON.parse(opts.body)
         assert.deepEqual(request.pages,passages)
+        assert.equal(request.cover,true)
+        assert.equal(request.current,undefined)
         if(audio)return {ok:false,status:502,json:async()=>({detail:'Invalid drawing.'})}
-        return reply({artwork:{environment:'winter',cast:[],scenes:request.pages.map((description,i)=>({
+        return reply({artwork:{environment:'winter',cast:[],scenes:request.pages.slice(0,1).map((description,i)=>({
           page:i+1,description,light:i===2?'night':'day',place:'snow',sky:'#abcdef',ground:'#ffeedd',
           objects:[{kind:['snowman','cup','star','bird','tree','sun'][i],x:300,y:350,w:100,h:100,color:'#eda438'}],
           actors:[],paths:[]}))}})
       }
-      if(url.endsWith('/'+editor))return reply({source:audio&&!clips[0].state?'':text})
+      if(url.endsWith('/'+editor)){
+        if(opts.method==='PUT'){
+          saved=JSON.parse(opts.body)
+          return reply({saved:true})
+        }
+        return reply({source:audio&&!clips[0].state?'':text,draft:saved})
+      }
       if(url.split('&job=')[0].endsWith('/english-'+editor+'?region=ap-south-1')){
         actions.push(opts.headers['X-Andaaz-Action'])
         assert.equal(JSON.parse(opts.body).text,text)
@@ -73,6 +83,7 @@ for(const [editor,audio,long] of [['story',true,false],['story',false,false],['s
     }
     const expected=audio?['hi-IN','bedrock','art']:['bedrock','art']
     assert.deepEqual(actions,expected)
+    assert.equal(saved.pages.length,passages.length)
     assert.equal(document.querySelector('dialog[open] .folio p').textContent,'Snow fell.')
     if(audio){
       assert.match(document.querySelector('.artStatus').textContent,/Invalid drawing/)
@@ -80,8 +91,8 @@ for(const [editor,audio,long] of [['story',true,false],['story',false,false],['s
     }else{
       const root=document.querySelector('.printBook')
       const drawings=root.querySelectorAll('svg[viewBox="0 0 800 600"]')
-      assert.equal(drawings.length,passages.length)
-      assert.deepEqual([...drawings].map(d=>d.getAttribute('aria-label')),passages)
+      assert.equal(drawings.length,1)
+      assert.deepEqual([...drawings].map(d=>d.getAttribute('aria-label')),passages.slice(0,1))
       const html=await renderBook(root,'Winter')
       const doc=new JSDOM(html).window.document
       assert.equal(doc.querySelectorAll('section svg').length,passages.length)

@@ -1,4 +1,7 @@
-import {requestDraft,readDraftResponse} from './draftResponse.js'
+import {stepPicture} from './kitchenPresets'
+import CookingArt from './CookingArt'
+import Progress from './Progress'
+import {requestDraft,requestJob,readDraftResponse} from './draftResponse.js'
 import {transcribeAWS,transcriptWarning,needsTranslation} from './recipeFlow.js'
 import Bedrock from './Bedrock'
 import Guide from './Guide'
@@ -51,9 +54,60 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
     const res=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)})
     return readDraftResponse(res)
   }
-  function convert(source,useAI){
+  const pictures=bedrock?.region==='ap-south-1'
+  const [changes,setChanges]=useState({})
+  async function illustrate(recipe,index=null,fresh=false){
+    const cover=index===null
+    const i=index??0
+    const step=recipe.steps[i]
+    const prior=recipe.steps[i-1]
+    const existing=cover?recipe.cover:step.picture
+    const key=cover?'cover':i
+    setProgress(cover?'Illustrating the finished dish':'Illustrating step '+(i+1)+' of '+recipe.steps.length)
+    try{
+      const body={
+        title:recipe.title||'',step:i+1,sceneText:cover?'Finished dish':step.text,cue:cover?'':step.cue||'',
+        ingredients:recipe.ingredients.filter(item=>cover||item.step<=i).map(item=>[item.amount,item.name].join(' ').trim()),
+        previousStep:prior?.text||'',previousPicture:existing?.description||prior?.picture?.description||'',
+        environment:existing?.environment||recipe.cover?.environment||'',
+        changes:fresh?'':changes[key]||'',redraw:!fresh
+      }
+      if(cover)body.method=recipe.steps.map(s=>({instruction:s.text,cue:s.cue||''}))
+      const {picture}=await requestJob(base,'illustrations',bedrock.region,body,setProgress)
+      if(!picture)throw Error('Missing illustration.')
+      const next=cover?{...recipe,cover:picture}:{...recipe,steps:recipe.steps.map((s,j)=>j===i?{...s,picture}:s)}
+      edit(next)
+      setChanges({})
+      return next
+    }catch(e){
+      setError('Illustration unavailable. '+e.message+' You can still save this recipe.')
+      return recipe
+    }finally{setProgress('')}
+  }
+  async function createRecipe(source,aws){
+    const result=await convert(source,aws)
+    edit(result)
+    setChanges({})
+    setEditing(false)
+    expand(false)
+    if(!dialog.current.open)dialog.current.showModal()
+    if(dialog.current)dialog.current.scrollTop=0
+    if(aws&&pictures&&!needsTranslation(result)){
+      const final=await illustrate(result,null,true)
+      if(!draft&&!clip.recipe_saved){
+        try{
+          await api('/recipe','PUT',final)
+          setSaved(true)
+          setDirty(false)
+          onSaved()
+        }catch{setError('Auto-save failed. Choose Save recipe to try again.')}
+      }
+    }
+  }
+  async function convert(source,useAI){
     if(useAI && bedrock){
-      return requestDraft(base,'recipe',bedrock.region,source)
+      setProgress('Translating your words')
+      try{return await requestDraft(base,'recipe',bedrock.region,source,setProgress)}finally{setProgress('')}
     }
     if(/[^\p{Script=Latin}\P{Letter}]/u.test(source)||/\b(karo|phir|thoda|dalo|karein)\b/i.test(source))
       throw Error('English translation needs Bedrock. Use AWS mode or enter English instructions.')
@@ -91,9 +145,7 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
         const warning=transcriptWarning(source,false)
         if(warning) throw Error(warning)
         setProgress('Translating and writing your recipe…')
-        edit(await convert(source,aws))
-        expand(false)
-        dialog.current.showModal()
+        await createRecipe(source,aws)
       }catch(e){
         if(source){
           expand(true)
@@ -123,12 +175,14 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
     })
   }
   function edit(next){
+    if(next.steps!==draft?.steps)setChanges({})
     if(next.steps!==draft?.steps && next.steps[focus]?.start!==draft?.steps[focus]?.start)setTime(null)
     setDraft(next)
     setDirty(true)
     setSaved(false)
   }
   function setRow(key,index,patch){
+    if(key==='steps' && ('text' in patch||'cue' in patch)) patch={...patch,picture:null}
     edit({...draft,[key]:draft[key].map((item,i)=>i===index?{...item,...patch}:item)})
   }
   function jump(start){
@@ -147,26 +201,39 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
     return clip.bytes>0 && step?.start!=null && <button className="replay" disabled={busy} onClick={()=>review(step)}><Play size={13}/>{step.pinned!=null?"Pinned "+step.pinned:step.start}s</button>
   }
   return <div className="rasoi">
-    {quick && !clip.bytes && bedrock && <span>Make recipe sends the transcript to Bedrock ({bedrock.label}) to translate, then write the recipe. Two model calls may incur charges.</span>}
+    {quick && !clip.bytes && bedrock && <span>Make recipe sends the transcript to Bedrock ({bedrock.label}) to translate, then write the recipe. Two text calls{pictures?' plus one cover call, with one possible recovery call':''}. Charges may apply.</span>}
     {quick && clip.bytes>0 && !pending && clip.state!=='DONE' && <SpeechChoice value={choice} change={select} cloud={cloud} disabled={busy}/>}
     <button className="cook launch" data-voice={quick} disabled={busy} onClick={make}><CookingPot size={17}/> {progress||(quick?(!clip.bytes?'Make recipe':!cloud.enabled?'Enter transcript':pending?'Check status':clip.state==='DONE'?'Review transcript':'Transcribe audio'):'Open recipe')}</button>
+    {progress&&!dialog.current?.open&&<Progress label={progress} story={pictures}/> }
     {quick && !pending && <button className="manual" disabled={busy} onClick={open}>Edit source words</button>}
     {error && !dialog.current?.open && <p role="alert">{error}</p>}
     <dialog className="recipeResult" ref={dialog} onClose={()=>player.current?.pause()} aria-label="Recipe editor">
       <div className="recipeHead"><b>English recipe</b><button aria-label="Close recipe" onClick={()=>dialog.current.close()}><X size={18}/></button></div>
       <h2>{draft?.title||'Recipe'}</h2>
       {untranslated&&<p role="alert">Use English for all fields or rebuild from the source words with Bedrock.</p>}
+      {busy&&<Progress label={progress||'Working…'} story={pictures}/>}
       {draft&&<div className="resultTabs">
-        <button disabled={untranslated} aria-pressed={!editing} onClick={()=>setEditing(false)}>Recipe</button>
-        <button aria-pressed={editing} onClick={()=>setEditing(true)}>Edit</button>
+        <button disabled={busy||untranslated} aria-pressed={!editing} onClick={()=>setEditing(false)}>Recipe</button>
+        <button disabled={busy} aria-pressed={editing} onClick={()=>setEditing(true)}>Edit</button>
       </div>}
       {draft&&!editing&&!untranslated&&<section className="finished" lang="en">
+        <CookingArt picture={draft.cover}/>
+        {pictures&&!busy&&<div className="pictureEdit">
+          <input aria-label="Finished dish picture changes" maxLength={200} placeholder="Describe a change (optional)" value={changes.cover||''} onChange={e=>setChanges({...changes,cover:e.target.value})}/>
+          <button disabled={draft.steps.some(s=>!s.text.trim())} onClick={()=>run(()=>illustrate(draft))}>{draft.cover?'Regenerate cover':'Illustrate finished dish'} · 1–2 AWS calls</button>
+        </div>}
         <h3>Ingredients</h3>
         <ul>{draft.ingredients.map((item,i)=><li key={i}><strong>{item.name}</strong><span>{item.amount||'Check amount'}</span></li>)}</ul>
         {!draft.ingredients.length&&<p>Check the steps and add any missing ingredients in Edit.</p>}
         <h3>Method</h3>
         <ol>{draft.steps.map((step,i)=><li key={i}>{step.text} {replay(step)}
-          {step.cue&&!step.text.includes(step.cue)&&<span>{step.cue}</span>}</li>)}</ol>
+          {step.cue&&!step.text.includes(step.cue)&&<span>{step.cue}</span>}
+          <CookingArt picture={stepPicture(step)}/>
+          {pictures&&!busy&&<div className="pictureEdit">
+            <input aria-label={'Picture changes for step '+(i+1)} maxLength={200} placeholder="Describe a change (optional)" value={changes[i]||''} onChange={e=>setChanges({...changes,[i]:e.target.value})}/>
+            <button disabled={!step.text.trim()} onClick={()=>run(()=>illustrate(draft,i))}>{step.picture?'Regenerate illustration':'Illustrate step'} · 1–2 AWS calls</button>
+          </div>}
+          </li>)}</ol>
         <details><summary>English script</summary><p>{englishScript(draft.steps,draft.ingredients)}</p></details>
       </section>}
       <div className="recipeGrid" hidden={!!draft&&!editing&&!untranslated}>
@@ -198,13 +265,13 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
             onChange={e=>{setError('');setText(e.target.value);setDirty(true);setSaved(false)}}
             placeholder="Enter or correct the transcript"/>
           {transcriptWarning(text,false) && <p role="alert">{transcriptWarning(text,false)}</p>}
-          {bedrock&&<span>Making or rebuilding sends these words to Bedrock ({bedrock.label}) to translate, then write the recipe. Two model calls may incur charges.</span>}
+          {bedrock&&<span>Making or rebuilding sends these words to Bedrock ({bedrock.label}) to translate, then write the recipe. Two text calls{pictures?' plus one cover call, with one possible recovery call':''}. Charges may apply.</span>}
           <button className="cook" disabled={busy||!text.trim()||!!transcriptWarning(text,false)} onClick={()=>{
             if(draft && !confirm('Rebuild from the transcript? This replaces your current recipe edits in the editor.')) return
-            setTime(null);run(async()=>{edit(await convert(text,true));setEditing(false);expand(false)})
+            setTime(null);run(()=>createRecipe(text,true))
           }}>{draft?'Rebuild from transcript':'Make recipe'}</button>
           </details>
-          {busy && <span role="status">{bedrock?'Translating and writing your recipe…':'Working…'}</span>}
+
         </div>
         <div>
           <h3>Check the recipe</h3>
@@ -241,7 +308,7 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
               <input aria-label={'Cue '+(i+1)} placeholder="Add a cue, e.g. golden brown" value={s.cue} onChange={e=>setRow('steps',i,{cue:e.target.value})}/>
             </div>)}
             <button disabled={draft.steps.length>=200} onClick={()=>edit({...draft,steps:[...draft.steps,{text:'',cue:'',start:null}]})}>+ Cooking step</button>
-            {bedrock && <Bedrock route={bedrock} editor="recipe" clip={clip} player={player} draft={draft} apply={edit} disabled={busy||untranslated||draft.text!==text}/>}
+            {bedrock && <Bedrock route={bedrock} editor="recipe" clip={clip} player={player} draft={draft} apply={next=>edit({...next,steps:next.steps.map((s,i)=>s.text===draft.steps[i].text?s:{...s,picture:null})})} disabled={busy||untranslated||draft.text!==text}/>}
           </>}
         </div>
       </div>

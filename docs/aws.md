@@ -6,7 +6,7 @@ The library is local. In the guarded app, **Transcribe audio** sends the audio t
 
 Check the [AWS Billing console](https://console.aws.amazon.com/billing/home/) for the signed-in account, remaining credits, expiry and eligible services. Check [Transcribe pricing](https://aws.amazon.com/transcribe/pricing/) and [S3 pricing](https://aws.amazon.com/s3/pricing/) in your region. Stop if your plan does not cover the services. AWS applies eligible credits automatically. There is no credit-only switch in the app.
 
-The local database allows 20 start attempts, including failed attempts, and 1 second to 10 minutes of decoded audio per attempt. These limits do not cap the AWS bill. Reopening a saved transcript or checking job status never starts a new transcription.
+Recordings support 1 second to 10 minutes of decoded audio. Reopening a saved transcript or checking job status never starts a new transcription.
 
 ## Enable on your computer
 
@@ -72,21 +72,23 @@ Open http://127.0.0.1:8147 and select **Transcribe audio**. Review the text, the
 
 ## English recipe generation
 
-The fixed prompt in `backend/english_recipe.py` applies to each guarded conversion. It accepts up to 12,000 transcript characters and requests at most 3,500 output tokens. Source timestamps are restored from local line numbers. This uses the same credit and rolling attempt checks as optional review. If the output cannot be verified, edit or shorten the transcript and retry. Offline mode offers local extraction without translation.
+The fixed prompt in `backend/english_recipe.py` applies to each guarded conversion. It accepts up to 12,000 transcript characters and requests at most 3,500 output tokens. Source timestamps are restored from local line numbers. This uses the same credit and local budget checks as optional review. If the output cannot be verified, edit or shorten the transcript and retry. Offline mode offers local extraction without translation.
 
 ## English storybook generation
 
 Use the same profile permissions as recipe generation. Both stages allow up to 4,500 output tokens each. The first translates, and the second writes the English pages. Scripts and prompts are in `backend/english_drafts.py`. The editor keeps quotes and timestamps local to the original source. Typed notes go directly to Bedrock. Reopening saved work does not trigger inference.
 
-## Four-run mode
+## Local budget
 
-Set `ANDAAZ_FOUR_RUNS=1` only for a dedicated Mumbai trial. This replaces the rolling Bedrock check with a separate persistent allowance in `demo_attempts` for four new transcriptions, four translations, four editing passes, four whole-book illustration requests and three optional single-page redraws or reviews combined. Recipes share the draft allowance. Each request still checks applicable credits and records normal usage. Unused editing slots cannot start new drafts. The original 20-transcription ceiling also applies. Restarting does not refill the counters. Starting normally restores the rolling limit including demo calls.
+`backend/budget.py` stores integer microdollars in the library’s SQLite `spend` table. It blocks a reservation above $10 before starting transcription or calling Bedrock. No daily or rehearsal counters apply. The cap is per library. Other apps, separate libraries, actual S3 retention, taxes and AWS billing adjustments can affect the account bill.
 
-Four four-minute recordings total 960 seconds. Using [Mumbai batch rates](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/transcribe/current/ap-south-1/index.json) at $0.0001 per second gives about $0.096. For four Nova Pro books, even budgeting 10,000 input tokens per call and full output limits across 12 calls gives about $0.34 for generation. Three optional page redraws at the same input assumption add about $0.06. These estimates exclude S3, taxes, earlier use and other account activity. Allowances limit requests and cannot enforce an AWS account-wide dollar ceiling.
+On migration, historical model usage with known estimates is included. Unmetered model attempts reserve $0.10 each and historical audio jobs reserve $0.31 each. New audio jobs reserve $0.0005 per decoded second with a 15-second minimum plus $0.01 for staging. Bedrock reserves against input size, framing and maximum output. Metered Nova Pro responses settle to the token estimate rounded up to microdollars. Unpriced or interrupted calls retain the reserve. The editor checks for $0.15 headroom before a two-pass draft. Reservations persist across restarts. Saving and reopening an existing book use no inference.
+
+Four four-minute recordings total 960 seconds. At the [Mumbai batch rate](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/transcribe/current/ap-south-1/index.json) of $0.0001 per second, transcription alone is about $0.096. Model use and storage are additional.
 
 ## Storybook art
 
-Mumbai uses the same APAC Nova Pro profile and credit guard for one additional Converse call after editing. Only page text is needed for a new plan. A single-page revision also includes the cast, setting, previous description and optional request. Outputs are capped at 4,400 tokens for three scenes, 6,000 for six scenes or 2,400 for a revision. There is no automatic inference retry. Cache hits and reopening saved books use no inference.
+Mumbai requests one Nova Pro cover using all edited pages. Other pages use local art unless a custom picture is requested. A malformed ToolUse sequence can add one guarded recovery request. Each output is capped at 2,400 tokens. Revising one picture calls the model only for that page. Cache hits and reopening saved books use no inference.
 
 SQLite `model_usage` records returned token counts, including malformed outputs. The estimate uses [AWS Mumbai price data](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/ap-south-1/index.json) at $0.94 per million input and $3.76 per million output tokens for Nova Pro. Review `backend/art.py` rates if pricing changes. Missing usage or unpriced models leave cost unset. The $0.03 art target is an estimate. For actual charges check AWS Billing.
 
@@ -101,7 +103,7 @@ Launch with `scripts/start-trial.sh`. Create a draft and choose **Suggest edits 
 
 The model suggests instructions or page captions. Inspect and apply or discard the changes, then save separately. Source transcript, quotes, timestamps and measurement fields stay local to the editor and are not replaced by the model. Instruction text may itself contain names or quantities. Check model output against the source. Optional review is separate from the storybook drawing request.
 
-The existing payment guard additionally checks both Amazon Bedrock and AmazonBedrockFoundationModels on paid-plan promotions. In normal mode there are at most 40 attempts per rolling day per local database, including failed inference attempts. A successful recipe conversion uses two attempts, with output limits of 4,500 tokens for translation and 3,500 for editing. The separate optional review is limited to 30 lines, 4,500 serialized text characters, one optional image and 1,000 output tokens. This does not cap the AWS bill.
+The existing payment guard additionally checks both Amazon Bedrock and AmazonBedrockFoundationModels on paid-plan promotions. Mumbai adds a guarded illustration request for the finished dish after editing. Recipe text conversion uses two attempts, with output limits of 4,500 tokens for translation and 3,500 for editing. The separate optional review is limited to 30 lines, 4,500 serialized text characters, one optional image and 1,000 output tokens. This does not cap the AWS bill.
 
 Set `ANDAAZ_BEDROCK_REGION` when starting the server to select one route. For example, `ANDAAZ_BEDROCK_REGION=ap-northeast-1 scripts/start-trial.sh` uses Tokyo for review and leaves S3 and Transcribe in their configured region. Reload the editor after changing routes. The app never retries in a different region.
 

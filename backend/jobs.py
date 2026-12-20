@@ -7,11 +7,10 @@ from fastapi import Form, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from .cloud import REGION, audio
-from . import bedrock, demo_budget
+from . import bedrock, budget
 
 
 def install(app, connect, folder, cloud):
-    demo_budget.install(app, connect, cloud, bedrock.ROUTE['region'])
     lock = Lock()
     with connect() as db:
         db.execute("""CREATE TABLE IF NOT EXISTS jobs(
@@ -34,7 +33,7 @@ def install(app, connect, folder, cloud):
 
     @app.get('/api/cloud')
     def config():
-        return {**({'fourRuns': True} if app.state.four_runs else {}), 'enabled': bool(cloud.bucket), 'region': REGION, 'bedrock': bedrock.ROUTE if cloud.bucket and cloud.trial else False}
+        return {'enabled': bool(cloud.bucket), 'region': REGION, 'bedrock': bedrock.ROUTE if cloud.bucket and cloud.trial else False}
 
     @app.post('/api/clips/{uid}/transcribe')
     def transcribe(uid: str, request: Request, language: str = Form(...)):
@@ -49,14 +48,11 @@ def install(app, connect, folder, cloud):
             if job and job['state'] != 'FAILED':
                 return {'state': job['state']}
             verify(None)
-            if db.execute('SELECT count(*) FROM attempts').fetchone()[0] >= 20:
-                raise HTTPException(429, 'The 20-attempt demo limit has been reached.')
             wav = audio(folder / uid)
             cloud.preflight()
             name = 'andaaz-' + uuid4().hex
-            if app.state.four_runs:
-                db.execute('BEGIN IMMEDIATE')
-                demo_budget.reserve(db, 'audio')
+            db.execute('BEGIN IMMEDIATE')
+            budget.reserve(db,'transcription',budget.audio_cost(wav))
             db.execute('INSERT INTO attempts VALUES(?)', (name,))
             db.execute("INSERT OR REPLACE INTO jobs VALUES(?,?,?,?,?,'PENDING',NULL)",
                        (uid, name, cloud.bucket, REGION, language))

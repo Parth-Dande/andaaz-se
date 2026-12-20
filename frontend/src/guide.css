@@ -16,3 +16,8 @@ form textarea{width:100%;font:inherit;padding:12px;border-radius:12px;background
 .film{margin:14px 0;color:#22564d}
 .film summary{cursor:pointer;font-size:14px;font-weight:600}
 .film video{margin-top:10px;border-radius:10px}
+.cookingArt{display:block;width:100%;max-width:410px;max-height:38vh;margin:12px auto}
+.pictureEdit{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.pictureEdit input{flex:1;min-width:0;flex-basis:195px}
+.clip .pictureEdit button{font-size:13px;padding:9px}
+.paper .cookingArt{max-width:300px}

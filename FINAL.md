@@ -4,7 +4,7 @@
 
 ## Prompt for the next AI session
 
-For rehearsals, follow the [four-run demo](#four-run-demo). Check counters before any cloud test and leave the final run available for the user. Keep transcript review before Bedrock generation for all recordings. Start with the [verification notes](#verification) and [remaining work](#remaining-work). The reported Hindi conversion errors were reproduced and fixed. Preserve the original transcript for corrections and keep it separate from the English reading view. Use offline tests first. A live conversion spends AWS credits and requires consent for the input.
+Check [local spending](#local-spending) before live testing. Keep transcript review before Bedrock generation for all recordings. Start with the [verification notes](#verification) and [remaining work](#remaining-work). The reported Hindi conversion errors were reproduced and fixed. Preserve the original transcript for corrections and keep it separate from the English reading view. Use offline tests first. A live conversion spends AWS credits and requires consent for the input.
 
 ## Run the app
 
@@ -30,9 +30,9 @@ aws sts get-caller-identity
 scripts/start-trial.sh
 ```
 
-Open [the AWS-enabled app](http://127.0.0.1:8147). The launcher checks credit eligibility and may provision a private staging bucket. Mumbai generation for both collections needs access to the APAC Nova Pro inference profile and its backing models. Optional reviews need Nova Lite. In normal mode, text generation uses two of the 40 Bedrock attempts allowed per local database in 24 hours. A new illustrated story in Mumbai normally uses three total. Failed model attempts also count. The limits and credit checks cannot guarantee a zero bill.
+Open [the AWS-enabled app](http://127.0.0.1:8147). The launcher checks credit eligibility and may provision a private staging bucket. Mumbai generation for both collections needs access to the APAC Nova Pro inference profile and its backing models. Optional reviews need Nova Lite. Both collections normally use two text calls and one cover call in Mumbai. A tool error can add a recovery call. Failed model attempts also count. The limits and credit checks cannot guarantee a zero bill.
 
-Choose **Recipe**, record or upload a clip, select **Hindi / Hinglish · AWS**, then press **Transcribe audio**. Check the transcript and press **Make recipe** to authorize the two generation calls. Recordings support up to 10 minutes and 50 MiB. Keep the app open during transcription and cloud cleanup. Typed notes skip audio processing. Review **Ingredients**, **Method** and **English script**. Save before refreshing. To correct a recognition error, open **Edit → Correct source words** and rebuild. Rebuilding replaces current edits and uses Bedrock again.
+Choose **Recipe**, record or upload a clip, select **Hindi / Hinglish · AWS**, then press **Transcribe audio**. Check the transcript and press **Make recipe** to authorize text and picture generation. Recordings support up to 10 minutes and 50 MiB. Keep the app open during transcription and cloud cleanup. Typed notes skip audio processing. Review **Ingredients**, **Method** and **English script**. Save before refreshing. To correct a recognition error, open **Edit → Review transcript** and rebuild. Rebuilding replaces current edits and uses Bedrock again.
 
 ## Implementation
 
@@ -51,24 +51,23 @@ The studio offers **Create English storybook** after transcript review. A saved 
 
 Both editors use background generation and poll for results. A dropped response can be retrieved without repeating the paid request. Results are available for 15 minutes on the running server. Save drafts before refreshing.
 
-## Four-run demo
+## Local spending
 
-Use `ANDAAZ_FOUR_RUNS=1 scripts/start-trial.sh` for the guarded Mumbai demo. Check `GET /api/cloud` for `fourRuns: true` and [read the current counters](http://127.0.0.1:8147/api/demo-budget). A fresh allowance has four audio jobs, four draft translations, four edits, four illustration sets and three revisions. Recipes share draft slots. Page redraws and Nova Lite reviews share revision slots.
+Use the standard guarded launcher. Check [local budget](http://127.0.0.1:8147/api/budget) before a paid run. The persistent $10 reservation ledger replaces the previous attempt counters. The [accounting guide](docs/aws.md#local-budget) explains why the header may differ from actual billing.
 
-- **Why the change matters** — The normal 40-call window could run out between translation and editing. Normal mode now checks for two available slots before starting and reports the earliest retry time in the server’s local time zone. Artwork needs a separate slot after editing.
-- **Persistence** — `backend/demo_budget.py` reserves each operation in SQLite `demo_attempts` alongside the existing attempt log. Demo mode replaces the rolling Bedrock check. Credit verification and the original 20-transcription ceiling still apply. Returning to normal mode counts recent demo calls. Never clear the library to restore slots.
-- **Budget** — The [four-run estimate](docs/aws.md#four-run-mode) is about $0.50 before S3, taxes and prior activity. Request counts cannot enforce the $10 target across AWS. Check the account bill for actual charges.
+- **UI** — Story pages appear first. Source correction and page editing are collapsible. The browser polls a background job, shows progress and updates the library without resubmitting inference. First-time English story creation saves automatically. Save later edits explicitly.
+- **Recovery** — Validate each model scene independently. Discard invalid decorations. If the scene fails, leave the picture editable and identify the failed page. There is no automatic substitute narrator or per-story scene template.
 - **Book length** — `backend/stories.py` selects six pages for at least 180 words or at least 60 words with a timestamp of 120 seconds or more. It balances section lengths by word count and keeps the first source quote and time for each section. Short stories and offline generation use three pages. Saving an older book preserves its original page count.
-- **Prompts** — `backend/english_drafts.py` asks Nova Pro to preserve names, voice, dialogue and chronology while trimming filler. `backend/art.py` asks for one visible action per page, varied framing and consistent props. A whole book uses one illustration request with up to 4,400 output tokens for three pages or 6,000 for six. A page revision allows 2,400.
+- **Prompts** — `backend/english_drafts.py` asks Nova Pro to preserve names, voice, dialogue and chronology while trimming filler. `backend/art.py` asks for one visible action per page, varied framing and consistent props. One guarded call per uncached scene or explicit revision allows up to 2,400 output tokens.
 
-The running app displayed all four draft slots at startup. Automated checks simulated six-page generation, export, persistence, the ordinary 40-call limit and rejection of a fifth demo draft or audio job. Earlier live tests used three pages. The next approved rehearsal should verify a real six-page book, especially the timestamps, character continuity, final scene and printed page breaks.
+A live three-page book used three separate Nova Pro scene prompts. Both animal characters appeared in all three validated plans. Estimated art cost was $0.00966. Live six-page testing is pending.
 
 ## Storybook art
 
-1. After the reviewed transcript becomes three or six English pages, `Story.jsx` posts the page bodies to `/api/clips/{uid}/illustrations`. The guarded Mumbai route uses `apac.amazon.nova-pro-v1:0`. The model returns one shared cast and environment followed by one numbered scene plan per page. Each plan includes a description, light, setting, poses, objects and optional point arrays.
+1. After the reviewed transcript becomes three or six English pages, `Story.jsx` posts the page bodies to `/api/clips/{uid}/illustrations`. The guarded Mumbai route uses `apac.amazon.nova-pro-v1:0`. Page 1 receives all pages to compose one cover. Later pages use local presets unless the user requests individual art. A custom page request receives the current passage, full book context and available cast and scene history. The model chooses the subjects, action and composition. Each plan includes a description, light, setting, poses, objects and optional point arrays.
 2. `backend/art.py` rejects unknown fields, missing pages, unknown actors, repeated drawings, invalid sizes, out-of-bounds coordinates and non-hex colors. Each scene allows six actors, 24 objects and 12 paths of up to 32 points. React builds trusted SVG components in `StoryArt.jsx`, including texture, shadows, landscape layers and local clip paths. No model markup, URLs or arbitrary SVG commands are interpreted.
-3. The server serializes cache misses. SQLite `art_cache` keys plans by clip and request digest. **Save book** stores the selected artwork with the draft. Reopening uses that snapshot. A revision sends the selected passage, previous scene description, optional change request and existing cast and setting. The server keeps the cast and other scene plans. Source quotes and timestamps remain linked to the original.
-4. If validation or credit checks fail, keep existing art or choose local art or a frame. Review the scene visually. Stylized figures and a limited object vocabulary can approximate unfamiliar subjects, overlap or miss a detail. A locked cast limits adding new characters in a revision. Rebuilding the whole book can redesign them.
+3. The server serializes cache misses. SQLite `art_cache` keys plans by clip and request digest. **Save book** stores the selected artwork with the draft. Reopening uses that snapshot. A revision sends the same context and an optional change request. The server keeps the cast and other scene plans. Source quotes and timestamps remain linked to the original.
+4. If validation or credit checks fail, keep existing art or choose local art or a frame. Review the scene visually. Stylized figures and a limited object vocabulary can approximate unfamiliar subjects, overlap or miss a detail. Existing characters retain their appearances and the model can add new characters. Rebuilding the whole book can redesign them.
 
 See [AWS metering](docs/aws.md#storybook-art). Keep knitting removed. Historical recordings remain on disk and retired entries stay out of the active library.
 
@@ -81,7 +80,7 @@ See [AWS metering](docs/aws.md#storybook-art). Keep knitting removed. Historical
 
 ## Verification
 
-- `scripts/check-offline.sh` passed 56 backend tests, 12 frontend tests and the production frontend build. AWS calls are mocked in the automated suite.
+- `scripts/check-offline.sh` passed 59 backend tests, 12 frontend tests and the production frontend build. AWS calls are mocked in the automated suite.
 - Regression coverage includes translation handoff, blank steps, ingredient links, merged segments, split kilograms, ambiguous spoons, fractions, invalid quantities and untranslated output.
 - A live Bedrock test via Mumbai reused a saved two-minute Hindi transcript. Nova Pro returned a five-step English recipe with two ghee additions, optional extra sugar in the method and a final two-minute roast. The test exercised the conversion endpoint without re-uploading audio or overwriting a user draft. Local wording cleanup and the merged-segment regression test followed that run.
 - Live Mumbai tests generated three English pages from a saved Hindi transcript. The original quotes and timestamps were retained. Frontend tests simulate transcript review and creation from typed notes.
@@ -104,3 +103,18 @@ Repeat the Hindi flow with fresh audio when authorized. Check uncommon character
 4. Review the [demo checklist](docs/demo.md) against the current controls before recording the submission. No Strands orchestration, automatic gesture measurement or voice cloning is implemented.
 
 Keep this single-user prototype on localhost. Record with consent. Keep media, transcripts, SQLite data, credentials, account details and support correspondence out of GitHub.
+
+## Recipe illustration update
+
+- The editor sends the entire English method, cues and ingredients for one finished dish cover. Steps use local technique diagrams by default. Optional custom art sends one English step, its cue, linked and preceding ingredients, prior step and shared kitchen description to Nova Pro through the guarded illustrations endpoint. The server validates cooking objects, colors and point lists. React draws trusted shapes and fits their bounds to an 800 × 600 canvas. No AWS image service is involved.
+- The SQLite draft stores the cover and optional custom step pictures. Initial calls reuse identical cached inputs. Explicit redraws are fresh. Reopening is free. Generation stops on failure and retains completed work. New Mumbai recipes auto-save after the loop. Save later revisions manually. The local $10 ledger and credit checks apply to each call.
+- Before the cover update, a live synthetic Hindi onion recipe produced separate preparation and frying scenes and reopened unchanged. Picture usage was 2,069 input and 696 output tokens combined, about $0.00456. Including translation and editing, the local ledger recorded $0.00655. Costs vary with step count.
+- Automated coverage includes cache reuse, invalid redraws, save and reopen, scene prompts and embedded HTML. Pending manual checks include phone layouts, physical printing, longer mixed-language recipes and visual accuracy for unusual ingredients. Drawings are stylized and may omit details.
+
+### Illustration recovery
+
+If Nova Pro reports an invalid ToolUse sequence, the app requests plain JSON once for that same picture. It keeps the scene prompt and drawing schema, validates the result as usual and checks credits and the local budget again. The failed request keeps its conservative reservation because it returned no token counts. This can mean two calls per affected picture. Throttling, access errors and invalid returned drawings do not trigger this recovery.
+
+## Fresh context and covers
+
+Every guarded model call begins with a fresh-context instruction. Converse receives only current project data. The app makes no separate reset call and keeps prior drafts in the library. Only explicit revisions use existing artwork from the same project. Cover cache keys include the full edited work. Automated tests check both prompts, full story and method input, one automatic cover, local diagrams, saved artwork and exports. Live cover quality for this version still needs visual review.

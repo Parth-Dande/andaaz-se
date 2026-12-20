@@ -44,3 +44,39 @@ body{background:#f8f6f0;color:#203e36}
 @media(max-width:780px){.workspace{grid-template-columns:1fr;gap:22px}.studio{width:92%}.brand strong{font-size:21px}.studio .tabs button{font-size:13px;gap:4px}}
 @media(max-width:400px){.studio .tabs svg{display:none}}
 .demoBudget{display:block;text-align:center;padding:9px 14px;background:#e5eee7;color:#174b40;line-height:1.5}
+.workProgress{flex:1;min-width:0;padding:10px 12px;border-radius:12px;background:#edf4ed;color:#174e42;font:600 14px/1.4 system-ui}
+.workProgress>div{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.workProgress small{font-size:12px;color:#47675c}
+.workProgress progress,.kahaani .workProgress progress{display:block;width:100%;height:9px;margin:7px 0 0;accent-color:#236655}
+.workProgress progress::-webkit-progress-bar{background:#cfe2d9;border-radius:8px}
+.workProgress progress::-webkit-progress-value{background:#196854;border-radius:8px;transition:width .35s}
+.clip .kahaani .recipeHead:has(.workProgress) b{display:none}
+.kahaani dialog{overflow-anchor:none}
+.kahaani dialog:not(:has(.hasPages)){width:min(680px,96vw)}
+.kahaani .recipeGrid:not(.hasPages){display:block}
+.kahaani .recipeGrid:not(.hasPages)>div:first-child{position:static;max-height:none}
+.kahaani .reader{grid-area:1/1;min-width:0}
+.kahaani .hasPages{grid-template-columns:minmax(0,1.35fr) minmax(250px,.8fr);align-items:start}
+.kahaani .hasPages>div:first-child{grid-area:1/2;position:static;max-height:none}
+.kahaani .reader .tools:first-child{margin:0;display:flex;gap:4px}
+.clip .kahaani .reader .tools:first-child button{flex:1;min-width:64px;border-radius:9px}
+.clip .kahaani .reader button[aria-pressed=true],.clip .kahaani .artTools button.cook{background:#175949;color:white}
+.clip .kahaani .artTools button.cook{margin:0 0 10px;justify-content:center}
+.kahaani .hasPages details{margin:0 0 10px;padding:10px 0;border-bottom:1px solid #dbcdbb}
+.kahaani .hasPages summary{color:#1c5648;cursor:pointer;font-weight:600}
+.kahaani .reader .artTools{padding:10px 16px;margin:10px 0}
+.kahaani .reader .artTools details{padding:4px 0;border:0;margin:0}
+.kahaani .reader .artTools input{background:white}
+.kahaani .artStatus{display:block;color:#165448;font-size:14px}
+.kahaani .reader .folio{margin:10px 0}
+.kahaani .reader .folio p{font-size:clamp(18px,2vw,21px)}
+.kahaani .reader .folio svg{max-height:44dvh}
+.kahaani .reader .folioTop b{font:600 21px/1.25 Georgia}
+@media(max-width:760px){
+  .kahaani .hasPages{display:flex;flex-direction:column}
+  .kahaani .hasPages>div{width:100%}
+  .kahaani .reader{order:-1}
+  .kahaani .recipeHead{padding:10px 0}
+  .kahaani .reader .tools:first-child{display:grid;grid-template-columns:repeat(3,1fr)}
+  .kahaani .reader .folioTop b{font-size:18px}
+}

@@ -1,3 +1,4 @@
+import Progress from './Progress'
 import Story from './Story'
 import Recipe,{SpeechChoice} from './Recipe'
 import Recorder from './Recorder'
@@ -21,17 +22,17 @@ async function request(path='',options) {
   }
   return res.status===204 ? null : res.json()
 }
-function DemoBudget(){
+function Budget(){
   const [left,setLeft]=useState(null)
   useEffect(()=>{
-    const refresh=()=>request('demo-budget').then(setLeft).catch(()=>setLeft(null))
+    const refresh=()=>request('budget').then(setLeft).catch(()=>setLeft(null))
     refresh()
     window.addEventListener('demo-usage',refresh)
     window.addEventListener('focus',refresh)
     return ()=>{window.removeEventListener('demo-usage',refresh);window.removeEventListener('focus',refresh)}
   },[])
   return left&&<small role="status" className="demoBudget">
-    {left.draft===1?'Final draft remaining':left.draft+' of 4 drafts left'} · {left.audio} transcriptions · {left.illustrate} illustration sets · {left.revision} revisions left
+    AWS budget · ${(Math.floor(left.remaining*100)/100).toFixed(2)} available of ${left.limit} · local estimate
   </small>
 }
 
@@ -58,7 +59,10 @@ function App(){
   async function refresh(){setClips((await request('clips')).filter(c=>c.mime!=='text/plain'))}
   useEffect(()=>{
     request('cloud').then(setCloud).catch(()=>report('Cloud settings unavailable.'))
-    refresh().catch(e=>report(e.message))
+    const sync=()=>refresh().catch(e=>report(e.message))
+    sync()
+    window.addEventListener('focus',sync)
+    return ()=>window.removeEventListener('focus',sync)
   },[])
   useEffect(()=>{
     if(!file){setPreview('');return}
@@ -105,7 +109,7 @@ function App(){
   const onSaved=()=>refresh().catch(e=>report(e.message))
   return <>
     <header className="brand"><strong><AudioLines/> Andaaz <i>Se</i></strong><small><LockKeyhole size={15}/> {cloud.enabled?'AWS enabled':'Offline'}</small></header>
-    {cloud.fourRuns&&<DemoBudget/>}
+    {cloud.enabled&&<Budget/>}
     <main className="studio">
       <div className="workspace">
         <form onSubmit={e=>change(e)}>
@@ -131,7 +135,8 @@ function App(){
             {!writing&&<button type="button" disabled={busy} onClick={()=>write(true)}>Type notes</button>}
           </div>}
           {file&&!writing&&!recording&&<SpeechChoice value={choice} change={setSpeechChoice} cloud={cloud} disabled={disabled}/>}
-          {writing&&cloud.bedrock&&<span>Bedrock ({cloud.bedrock.label}) translates your notes and creates an English {product} in {recipe||cloud.bedrock.region!=='ap-south-1'?'two calls':'three calls including illustrations'}. Charges may apply.</span>}
+          {writing&&cloud.bedrock&&<span>Bedrock ({cloud.bedrock.label}) translates your notes and creates an English {product} in {cloud.bedrock.region!=='ap-south-1'?'two calls':'two text calls plus one cover call, with one possible recovery call'}. Charges may apply.</span>}
+          {busy&&<Progress label="Updating library…"/>}
           {error && <p role="alert">{error}</p>}
           {(writing||file)&&<button className="save" disabled={disabled||(writing?!notes.trim():!file)}>{busy?'Updating…':!writing?(cloud.enabled?'Transcribe audio':'Save & open'):recipe?'Make recipe':english?'Create English '+product:'Save & open'} <ArrowRight size={18}/></button>}
         </form>

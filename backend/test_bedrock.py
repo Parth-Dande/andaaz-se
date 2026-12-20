@@ -162,29 +162,19 @@ class BedrockTests(unittest.TestCase):
             return {'output':{'message':{'content':[{'toolUse':{'name':name,'input':data}}]}}}
         self.runtime.converse.side_effect=call
 
-    def test_daily_limit_before_translation(self):
+    def test_persistent_budget_blocks_spend_before_translation(self):
         url,_,_=self.sample('Rasoi','recipe')
         api=url.removesuffix('/recipe')+'/english-recipe?region=ap-south-1'
         db=sqlite3.connect(self.folder/'library.sqlite')
         self.addCleanup(db.close)
         with db:
-            db.executemany('INSERT INTO model_attempts DEFAULT VALUES',[()]*39)
-        def submit():
-            return self.client.post(api,json={'text':'Wash carrots.'},headers=HEADERS)
-        for count in (39,40):
-            result=submit()
-            self.assertEqual(result.status_code,429)
-            self.assertIn(f'{count}/40',result.json()['detail'])
-            self.assertIn('Try again on',result.json()['detail'])
-            with db:
-                db.execute('INSERT INTO model_attempts DEFAULT VALUES')
+            db.execute("INSERT INTO spend(operation,micros) VALUES('previous',9999999)")
+        client=TestClient(create_app(self.folder,self.cloud))
+        result=client.post(api,json={'text':'Wash carrots.'},headers=HEADERS)
+        self.assertEqual(result.status_code,429)
+        self.assertIn('$10',result.json()['detail'])
         self.guard.assert_not_called()
         self.runtime.converse.assert_not_called()
-        with db:
-            db.execute("UPDATE model_attempts SET created=datetime('now','-25 hours')")
-        self.guard.side_effect=RuntimeError('Credit check')
-        self.assertEqual(submit().status_code,409)
-        self.guard.assert_called_once()
 
     def test_english_recipe(self):
         url,_,_=self.sample('Rasoi','recipe')

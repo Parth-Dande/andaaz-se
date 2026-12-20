@@ -5,7 +5,7 @@ A student trying to recreate a winter favourite may have a family video but no w
 ## What we built
 
 - **Rasoi** extracts common ingredients, measurements and cooking cues. When an amount is missing, the cook can replay the source, review nearby video frames and record a correction.
-- **Kahaani** makes a three- or six-page storybook from the reviewed transcript. Each page keeps a source excerpt. Nova Pro designs custom scenes in one request using a shared cast. React renders validated drawing instructions as SVG. Families can revise one scene, select a local illustration or video frame, mark fictional retellings and export a self-contained HTML book.
+- **Kahaani** makes a three- or six-page storybook from the reviewed transcript. Each page keeps a source excerpt. Nova Pro composes one cover from the complete story. Later pages start with local illustrations. React renders validated drawing instructions as SVG. Families can revise one scene, select a local illustration or video frame, mark fictional retellings and export a self-contained HTML book.
 
 A cooking lesson can also become a storybook. Both drafts stay connected to the same local recording.
 
@@ -17,7 +17,7 @@ The optional Boto3 integration stages short audio clips in private Amazon S3 sto
 
 ## Verification and credits
 
-The offline checks cover 56 backend and 12 frontend tests. The microphone test uses a simulated device. Typed notes exercise the editors without private family recordings.
+The offline checks cover 59 backend and 12 frontend tests. The microphone test uses a simulated device. Typed notes exercise the editors without private family recordings.
 
 OpenAI Codex assisted with planning, code, tests and documentation. [React](https://react.dev/), [Vite](https://vite.dev/), [Lucide](https://lucide.dev/license), [FastAPI](https://fastapi.tiangolo.com/), [Boto3](https://github.com/boto/boto3) and [FFmpeg](https://ffmpeg.org/legal.html) are credited alongside the repository dependency manifests. The sample transcripts are illustrative examples.
 

@@ -20,7 +20,7 @@ export function guideData(draft){
   }
 }
 
-export function guideHTML(title,guide){
+export function guideHTML(title,guide,artwork=[],cover=null){
   const doc=document.implementation.createHTMLDocument(title)
   const add=(tag,value,parent=doc.body)=>{
     const el=doc.createElement(tag)
@@ -38,15 +38,19 @@ export function guideHTML(title,guide){
     b,small{color:#853729;font:600 15px system-ui}
     section{break-inside:avoid;border-top:1px solid #e0cebb;padding:1em 0}
     p{margin:.4em 0;white-space:pre-wrap}
+    svg{display:block;width:100%;max-width:400px;margin:12px auto}
     @media print{body{background:white;margin:0;font-size:12pt}}
   `,doc.head)
   add('b','Andaaz Se  /  '+guide.category)
   add('h1',title)
+  if(cover)doc.body.append(doc.importNode(cover,true))
   const list=add('ul','')
   for(const [name,value] of guide.materials)add('li',name+' — '+value,list)
-  for(const s of guide.instructions){
+  for(const [i,s] of guide.instructions.entries()){
     const section=add('section','')
     add('b',s.label,section)
+    const svg=artwork[i]?.querySelector('svg')
+    if(svg)section.append(doc.importNode(svg,true))
     add('p',s.body,section)
     if(s.note)add('small',s.note,section)
   }

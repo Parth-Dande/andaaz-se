@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
+from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
@@ -32,6 +33,10 @@ def reply(value):
             'usage':{'inputTokens':1000,'outputTokens':1000}}
 
 
+def single(plan,page):
+    return {**plan,'scenes':[plan['scenes'][page-1]]}
+
+
 class IllustrationTests(unittest.TestCase):
     def setUp(self):
         temp=tempfile.TemporaryDirectory()
@@ -40,7 +45,7 @@ class IllustrationTests(unittest.TestCase):
         self.cloud=Cloud('test',trial=True)
         self.cloud.session=Mock()
         self.runtime=self.cloud.session.client.return_value
-        self.runtime.converse.return_value=reply(drawing())
+        self.runtime.converse.side_effect=[reply(single(drawing(),i)) for i in range(1,4)]
         self.client=TestClient(create_app(self.folder,self.cloud))
         patcher=patch('backend.bedrock.check_trial')
         self.guard=patcher.start()
@@ -54,11 +59,88 @@ class IllustrationTests(unittest.TestCase):
     def post(self,**extra):
         return self.client.post(self.url,json={**self.pages,**extra},headers=HEADERS)
 
+    def test_cooking_art(self):
+        uid=self.client.post('/api/notes',data={'title':'Test','text':'Dice an onion.','mode':'Rasoi'}).json()['id']
+        base='/api/clips/'+uid
+        body=dict(title='Onions',sceneText='Dice an onion.',step=1,ingredients=['1 onion'],
+                  cue='Small cubes',environment='',changes='',previousStep='',previousPicture='')
+        picture=dict(description='Onion cubes',environment='Amber board',background='#fedabc',
+                     objects=[dict(kind='cubes',x=320,y=320,w=210,h=190,color='#fdeddd')],paths=[])
+        def respond(value):
+            return {'output':{'message':{'content':[{'toolUse':{'name':'illustrate','input':value}}]}},
+                    'usage':{'inputTokens':1000,'outputTokens':500}}
+        self.runtime.converse.side_effect=[respond(picture),respond({**picture,'background':'url(bad)'})]
+        def post(**extra):
+            return self.client.post(base+'/illustrations?region=ap-south-1',json={**body,**extra},headers=HEADERS)
+        self.assertEqual(post().raise_for_status().json()['picture'],picture)
+        self.assertTrue(post().json()['cached'])
+        self.assertEqual(self.runtime.converse.call_count,1)
+        draft=dict(text='Dice an onion.',ingredients=[],steps=[dict(text=body['sceneText'],cue=body['cue'],picture=picture,start=7)])
+        self.client.put(base+'/recipe',json=draft).raise_for_status()
+        self.assertEqual(post(redraw=True,changes='More cubes').status_code,502)
+        step=self.client.get(base+'/recipe').json()['draft']['steps'][0]
+        self.assertEqual(step['picture'],picture)
+        self.assertEqual(step['start'],7)
+        self.runtime.converse.side_effect=[reply(picture)]
+        method=[dict(instruction='Dice an onion.',cue=''),dict(instruction='Fry until golden.',cue='Golden')]
+        result=post(method=method,sceneText='Finished dish').raise_for_status().json()
+        args=self.runtime.converse.call_args.kwargs
+        self.assertIn('finished dish',args['system'][0]['text'])
+        self.assertTrue(args['system'][0]['text'].startswith('Start fresh.'))
+        self.assertEqual(json.loads(args['messages'][0]['content'][0]['text'])['method'],method)
+        self.client.put(base+'/recipe',json={**draft,'cover':result['picture']}).raise_for_status()
+        self.assertEqual(self.client.get(base+'/recipe').json()['draft']['cover'],picture)
+        picture['objects'][0]['kind']='script'
+        self.assertEqual(self.client.put(base+'/recipe',json=draft).status_code,422)
+
+    def test_nova_tool_error_falls_back_only_for_failed_scene(self):
+        error=ClientError({'Error':{'Code':'ModelErrorException',
+            'Message':'Model produced invalid sequence as part of ToolUse.'}},'Converse')
+        self.runtime.converse.side_effect=[reply(single(drawing(),1)),error,
+            reply(single(drawing(),2)),reply(single(drawing(),3))]
+        result=self.post().raise_for_status().json()
+        self.assertEqual(len(result['artwork']['scenes']),3)
+        calls=[c.kwargs for c in self.runtime.converse.call_args_list]
+        self.assertEqual(['toolConfig' in c for c in calls],[True,True,False,True])
+        self.assertEqual(calls[1]['messages'],calls[2]['messages'])
+        self.assertIn('JSON object',calls[2]['system'][0]['text'])
+        self.assertEqual(self.guard.call_count,4)
+        with sqlite3.connect(self.folder/'library.sqlite') as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM spend WHERE operation='illustrate'").fetchone()[0],4)
+        self.assertTrue(self.post().json()['cached'])
+        self.runtime.converse.side_effect=[error,error]
+        self.assertEqual(self.post(page=1).status_code,502)
+        self.assertEqual(self.runtime.converse.call_count,6)
+
+    def test_no_illustration_retry_for_throttle(self):
+        self.runtime.converse.side_effect=ClientError({'Error':{'Code':'ThrottlingException',
+            'Message':'Too many requests'}},'Converse')
+        self.assertEqual(self.post().status_code,502)
+        self.assertEqual(self.runtime.converse.call_count,1)
+
+    def test_whole_story_cover(self):
+        pages=self.pages['pages']*2
+        result=self.client.post(self.url,json={'pages':pages,'cover':True,'title':'The kite'},headers=HEADERS)
+        self.assertEqual(len(result.raise_for_status().json()['artwork']['scenes']),1)
+        self.assertEqual(self.runtime.converse.call_count,1)
+        args=self.runtime.converse.call_args.kwargs
+        self.assertTrue(args['system'][0]['text'].startswith('Start fresh.'))
+        self.assertIn('whole story',args['system'][0]['text'])
+        data=json.loads(args['messages'][0]['content'][0]['text'])
+        self.assertEqual(data['bookContext'],pages)
+        self.assertNotIn('cast',data)
+        self.assertEqual(data['targetPage'],1)
+        self.assertEqual(self.post(cover=True,page=2).status_code,422)
+
     def test_cache_and_save(self):
         job=str(uuid4())
         self.assertEqual(self.client.post(self.url+'&job='+job,json=self.pages,headers=HEADERS).status_code,202)
         data=self.client.get(self.base+'/generation/'+job).raise_for_status().json()
-        self.assertEqual(data['usage']['estimatedUSD'],0.0047)
+        self.assertAlmostEqual(data['usage']['estimatedUSD'],0.0141)
+        prompts=[json.loads(call.kwargs['messages'][0]['content'][0]['text']) for call in self.runtime.converse.call_args_list]
+        self.assertEqual([p['sceneText'] for p in prompts],self.pages['pages'])
+        self.assertEqual([p['targetPage'] for p in prompts],[1,2,3])
+        self.assertEqual(prompts[1]['cast'],drawing()['cast'])
         self.assertEqual(self.runtime.converse.call_args.kwargs['modelId'],MODEL)
         self.assertEqual([s['objects'][0]['kind'] for s in data['artwork']['scenes']],['kite','boat','lantern'])
         self.assertTrue(self.post().json()['cached'])
@@ -67,8 +149,8 @@ class IllustrationTests(unittest.TestCase):
         self.client.put(self.base+'/story',json=self.book).raise_for_status()
         reopened=TestClient(create_app(self.folder,Cloud(None)))
         self.assertEqual(reopened.get(self.base+'/story').json()['draft'],self.book)
-        self.assertEqual(self.guard.call_count,1)
-        self.assertEqual(self.runtime.converse.call_count,1)
+        self.assertEqual(self.guard.call_count,3)
+        self.assertEqual(self.runtime.converse.call_count,3)
         self.client.delete(self.base).raise_for_status()
         db=sqlite3.connect(self.folder/'library.sqlite')
         self.addCleanup(db.close)
@@ -81,13 +163,13 @@ class IllustrationTests(unittest.TestCase):
         value['cast'][0]['coat']='#111111'
         value['scenes']=value['scenes'][1:2]
         value['scenes'][0]['objects'][0]['kind']='rainbow'
-        self.runtime.converse.return_value=reply(value)
+        self.runtime.converse.side_effect=[reply(value)]
         updated=self.post(current=old,page=2,changes='Add a rainbow').raise_for_status().json()['artwork']
         self.assertEqual(updated['scenes'][::2],old['scenes'][::2])
         self.assertEqual(updated['cast'],old['cast'])
         self.assertEqual(updated['scenes'][1]['objects'][0]['kind'],'rainbow')
         self.assertIn('Add a rainbow',str(self.runtime.converse.call_args))
-        self.assertEqual(self.guard.call_count,2)
+        self.assertEqual(self.guard.call_count,4)
 
     def test_unsafe_drawing_inputs(self):
         for change in [dict(kind='script'),dict(kind='image'),dict(onload='boom'),dict(x=801),
@@ -110,8 +192,8 @@ class IllustrationTests(unittest.TestCase):
         self.client.put(self.base+'/story',json=self.book).raise_for_status()
         bad=reply(drawing())
         bad['output']['message']['content'][0]['text']='{"scenes":'
-        self.runtime.converse.return_value=bad
-        self.assertEqual(self.post().status_code,502)
+        self.runtime.converse.side_effect=[bad]
+        self.assertEqual(self.post(page=2).status_code,502)
         self.assertEqual(self.client.get(self.base+'/story').json()['draft'],self.book)
         self.assertEqual(self.runtime.converse.call_count,1)
         db=sqlite3.connect(self.folder/'library.sqlite')
@@ -147,7 +229,6 @@ class IllustrationTests(unittest.TestCase):
         self.book['pages'][0]['scene']='custom'
         self.assertEqual(self.client.put(self.base+'/story',json=self.book).status_code,422)
 
-    @patch.dict('os.environ', {'ANDAAZ_FOUR_RUNS':'1'})
     def test_demo_long_story_and_persistent_allowance(self):
         client=TestClient(create_app(self.folder,self.cloud))
         db=sqlite3.connect(self.folder/'library.sqlite')
@@ -165,7 +246,8 @@ class IllustrationTests(unittest.TestCase):
         def answer(**kwargs):
             prompt=kwargs['system'][0]['text']
             if 'illustrator' in prompt:
-                return reply(plan)
+                target=json.loads(kwargs['messages'][0]['content'][0]['text'])['targetPage']
+                return reply(single(plan,target))
             self.assertIn('[PAGE 6]',kwargs['messages'][0]['content'][0]['text'])
             return {'output':{'message':{'content':[{'text':('[TITLE] Reena\n' if '[TITLE]' in prompt else '')+lines}]}}}
         self.runtime.converse.side_effect=answer
@@ -181,14 +263,16 @@ class IllustrationTests(unittest.TestCase):
         client.put(self.base+'/story',json=book).raise_for_status()
         client=TestClient(create_app(self.folder,self.cloud))
         self.assertEqual(client.get(self.base+'/story').json()['draft'],book)
-        self.assertEqual(client.get('/api/demo-budget').json(),dict(audio=4,draft=3,edit=3,illustrate=3,revision=3))
+        self.assertLess(client.get('/api/budget').json()['remaining'],10)
         for _ in range(3):
             make().raise_for_status()
+        make().raise_for_status()
+        self.assertEqual(self.runtime.converse.call_count,16)
+        with db:
+            db.execute("INSERT INTO spend(operation,micros) VALUES('other', 9900000)")
         self.assertEqual(make().status_code,429)
-        self.assertEqual(self.runtime.converse.call_count,9)
-        self.assertEqual(client.get('/api/demo-budget').json()['illustrate'],3)
+        self.assertEqual(self.runtime.converse.call_count,16)
 
-    @patch.dict('os.environ', {'ANDAAZ_FOUR_RUNS':'1'})
     def test_demo_audio_allowance(self):
         client=TestClient(create_app(self.folder,self.cloud))
         with patch('backend.jobs.audio',return_value=b'audio'), patch.object(self.cloud,'preflight'), patch.object(self.cloud,'start') as start:
@@ -197,6 +281,27 @@ class IllustrationTests(unittest.TestCase):
                     files={'file':('sample.wav',b'RIFF0000WAVE')}).raise_for_status().json()['id']
                 result=client.post('/api/clips/'+uid+'/transcribe',data={'language':'hi-IN'},
                                    headers={'X-Andaaz-Action':'transcribe'})
-                self.assertEqual(result.status_code,200 if i<4 else 429)
-            self.assertEqual(start.call_count,4)
-        self.assertEqual(client.get('/api/demo-budget').json()['draft'],4)
+                self.assertEqual(result.status_code,200)
+            self.assertEqual(start.call_count,5)
+        self.assertLess(client.get('/api/budget').json()['remaining'],10)
+
+    def test_tool_response(self):
+        self.runtime.converse.side_effect=[{'output':{'message':{'content':[
+            {'toolUse':{'name':'illustrate','input':single(drawing(),i)}}]}}} for i in range(1,4)]
+        result=self.post().raise_for_status().json()
+        self.assertEqual(result['failed'],[])
+        self.assertEqual(result['artwork'],drawing())
+        self.assertEqual(self.runtime.converse.call_args.kwargs['toolConfig']['toolChoice']['tool']['name'],'illustrate')
+
+    def test_isolated_page_recovery(self):
+        plan=drawing()
+        plan['scenes'][1]['actors'][0]['name']='unknown'
+        self.runtime.converse.side_effect=[reply(single(plan,i)) for i in range(1,4)]
+        result=self.post(pages=['A kite flew.','Rain fell on the station clock and the locker.','A lantern shone.']).json()
+        self.assertEqual(result['failed'],[2])
+        self.assertEqual(result['artwork']['scenes'],plan['scenes'][::2])
+        self.assertEqual(self.runtime.converse.call_count,3)
+
+    def test_failed_redraw_never_replaces_art(self):
+        self.runtime.converse.side_effect=[reply({})]
+        self.assertEqual(self.post(current=drawing(),page=2).status_code,502)

@@ -1,8 +1,9 @@
+import Progress from './Progress'
 import StoryArt from './StoryArt'
 import {readDraftResponse,requestJob} from './draftResponse.js'
 import {EnglishDraft,useEnglishDraft} from './EnglishDraft'
 import Bedrock from './Bedrock'
-import React, {useRef, useState} from 'react'
+import React, {useRef, useState, useLayoutEffect} from 'react'
 import {createPortal} from 'react-dom'
 import {BookOpen, X, Printer, Play} from 'lucide-react'
 import Illustration from './Illustration'
@@ -38,22 +39,30 @@ export default function Story({clip,onSaved,bedrock,autoCreate,choice}){
   const [changes,setChanges]=useState('')
   const [artStatus,setArtStatus]=useState('')
   const [drawing,setDrawing]=useState('')
+  // Keep the finished page in view when the progress panel changes height.
+  useLayoutEffect(()=>{
+    if(dialog.current?.open && book && !drawing)dialog.current.scrollTop=0
+  },[drawing,index,book?.artwork])
   const custom=book?.artwork?.scenes.find(s=>s.page===index+1)
   async function draw(draft,onePage=false){
-    setDrawing(onePage?'Drawing page '+(index+1)+'…':'Illustrating '+draft.pages.length+' pages…')
+    if(dialog.current)dialog.current.scrollTop=0
+    const cover=!onePage||index===0
+    setDrawing(cover?'Illustrating the story cover':'Drawing page '+(index+1)+'…')
     setArtStatus('')
     try{
-      const payload={pages:draft.pages.map(p=>p.body)}
+      const payload={pages:draft.pages.map(p=>p.body),cover,title:draft.title}
       if(onePage)Object.assign(payload,{page:index+1,changes,current:draft.artwork||null})
-      const {artwork,cached,usage}=await requestJob(base,'illustrations',bedrock.region,payload)
+      const {artwork,cached,failed}=await requestJob(base,'illustrations',bedrock.region,payload,setDrawing)
       if(!artwork?.scenes?.length)throw Error('No drawing was returned.')
-      const pages=draft.pages.map((p,i)=>onePage&&i!==index?p:{...p,scene:'custom',frame:null})
-      update({...draft,pages,artwork})
+      const pages=draft.pages.map((p,i)=>i===(onePage?index:0)&&artwork.scenes.some(s=>s.page===i+1)?{...p,scene:'custom',frame:null}:p)
+      const illustrated={...draft,pages,artwork}
+      update(illustrated)
       setChanges('')
-      setArtStatus(cached?'Illustrations loaded from this device.':usage?.estimatedUSD!=null?
-        'Art · '+usage.inputTokens+' in / '+usage.outputTokens+' out · Est. $'+usage.estimatedUSD.toFixed(5):'Illustration ready.')
+      setArtStatus(cached?'Saved illustrations loaded.':failed?.length?
+        'No drawing for page '+failed.join(', ')+'. Open the page and choose Illustrate this page.':cover?'Cover ready. Later pages use local art unless you choose a custom picture.':'Illustration ready.')
+      return illustrated
     }catch(e){
-      setArtStatus('Artwork unavailable. '+e.message+' You can keep editing and save this book.')
+      setArtStatus(e.message+' You can still save the book.')
     }finally{setDrawing('')}
   }
   const video=clip.mime.startsWith('video')
@@ -72,12 +81,20 @@ export default function Story({clip,onSaved,bedrock,autoCreate,choice}){
   const flow=useEnglishDraft({clip,editor:'story',bedrock,choice,api,onSaved,setText,
     async apply(result){
       update(result);select(0);setChanges('')
-      if(canDraw)await draw(result)
+      const final=canDraw?await draw(result):null
+      if(!book){
+        try{
+          await api('','PUT',final||result)
+          setStatus('Saved')
+          await onSaved()
+        }catch{report('Auto-save failed. Choose Save book to try again.')}
+      }
+      if(dialog.current)dialog.current.scrollTop=0
     }})
   function open(){
     dialog.current.showModal()
     show(true)
-    if(status==='Unsaved edits') return
+    if(status==='Unsaved edits'||busy) return
     run(async()=>{
       const data=await api()
       setText(data.draft?.text || data.source)
@@ -109,22 +126,40 @@ export default function Story({clip,onSaved,bedrock,autoCreate,choice}){
   }
   const incomplete=busy||changed||!book?.title.trim()||book?.pages.some(p=>!p.body.trim())
   return <div className="rasoi kahaani">
-    <button className="cook launch" disabled={busy} onClick={open}><BookOpen size={17}/> {clip.mode==='Kahaani'||clip.book_saved?'Open storybook':'Make a storybook'}</button>
+    {busy&&!visible&&<Progress label={drawing||flow.progress||'Opening…'} story={canDraw}/>}
+    <button className="cook launch" onClick={open}><BookOpen size={17}/> {clip.mode==='Kahaani'||clip.book_saved?'Open storybook':'Make a storybook'}</button>
     <dialog ref={dialog} aria-label="Kahaani storybook" onClose={()=>{player.current?.pause();show(false)}}>
-      <div className="recipeHead"><b>Kahaani</b><span role="status">{busy?(drawing||flow.progress||'Working…'):status}</span>
+      <div className="recipeHead"><b>Storybook</b>{busy?<Progress label={drawing||flow.progress||'Working…'} story={canDraw}/>:<span role="status">{status}</span>}
         <button aria-label="Close storybook" onClick={()=>dialog.current.close()}><X size={18}/></button></div>
-      <h2>{book?.title||clip.title}</h2>
+      {!book&&<h2>{text?'Review your story':'Your recording'}</h2>}
+      {error&&<p role="alert">{error}</p>}
       <fieldset disabled={busy} className={book?"recipeGrid hasPages":"recipeGrid"}>
         <div>
+          {book&&<details className="editPage"><summary>Edit title and page {index+1}</summary>
+            <label>Book title<input value={book.title} maxLength={100} onChange={e=>update({...book,title:e.target.value})}/></label>
+            <label>Page {index+1} text<textarea dir="auto" rows={4} maxLength={4000} value={page.body} onChange={e=>patch({body:e.target.value})}/></label>
+            <label className="retelling"><input type="checkbox" checked={page.fictional} onChange={e=>patch({fictional:e.target.checked})}/> Mark this page as a fictional retelling</label>
+            {bedrock && <Bedrock route={bedrock} editor="story" clip={clip} player={player} draft={book} apply={update} disabled={busy||book.text!==text}/>}
+          </details>}
+          {book&&<details><summary>Choose a different picture</summary>
+            <div className="tools">
+              <select aria-label="Illustration" value={page.scene} onChange={e=>patch({scene:e.target.value,frame:null})}>
+                {custom&&<option value="custom">Story illustration</option>}
+                {Object.entries(scenes).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+                {page.scene==='frame' && <option value="frame">Video · {page.frame}s</option>}
+              </select>
+              {video && <button onClick={()=>run(pickFrame)}>Use current frame</button>}
+            </div>
+          </details>}
           {clip.bytes===0?<span className="exampleTag">{clip.mime==='text/plain'?'Text example':'Written notes'} · No recording</span>:React.createElement(video?'video':'audio',{src:base,controls:true,preload:'metadata',ref:player})}
-          <h3>{clip.bytes?'Family recording':'Family story'}</h3>
+
           <details className="sourceWords" open={!book || !!error}>
-          <summary>Review or correct source words</summary>
-          <span>Check names and quotes.{clip.bytes>0 && ' Add [mm:ss] before a line to link it to the recording.'}</span>
+          <summary>Review transcript</summary>
+          <span>Check names and details before creating the book.{clip.bytes>0 && ' Add [mm:ss] before a line to link it to the recording.'}</span>
           <textarea aria-label="Story transcript" dir="auto" rows={7} maxLength={12000} placeholder="Type or paste the source words" value={text} onChange={e=>editText(e.target.value)}/>
           <EnglishDraft flow={flow} clip={clip} bedrock={bedrock} text={text} run={run} busy={busy}
             existing={book} label="storybook"/>
-          <button disabled={!text.trim()} className="cook" onClick={()=>{
+          <button disabled={!text.trim()} className={bedrock?"manual":"cook"} onClick={()=>{
             if(book && !confirm('Rebuild as three local pages? This replaces the current page edits and illustrations.')) return
             run(async()=>{update(await api('','POST',{text}));select(0);setArtStatus('');setChanges('')})
           }}>{bedrock?'Build locally':book?'Rebuild from transcript':'Create three pages'}</button>
@@ -139,46 +174,35 @@ export default function Story({clip,onSaved,bedrock,autoCreate,choice}){
             <span>This excerpt stays linked to the reviewed transcript, even when you edit the page.</span>
           </details>}
         </div>
-        <div>
-          {!book?<><Illustration scene="snow"/><h3>{bedrock?'An illustrated story in their own words':'Three pages in their own words'}</h3><p>{bedrock?'Longer stories get six pages. Short stories get three. Review each scene before printing.':'Turn a memory into a book, choose an illustration for each page and print a family copy.'}</p></>:<>
-            <label>Book title<input value={book.title} maxLength={100} onChange={e=>update({...book,title:e.target.value})}/></label>
-            <div className="tools">{book.pages.map((_,i)=><button key={i} aria-pressed={index===i} onClick={()=>{select(i);setChanges('')}}>Page {i+1}</button>)}</div>
-            {drawing&&<div className="artProgress" role="status"><progress aria-label="Illustration progress"/>{drawing}</div>}
-            <Sheet book={book} index={index} base={base}/>
+        {book&&<div className="reader">
+            <div className="tools">{book.pages.map((_,i)=><button key={i} aria-pressed={index===i} onClick={()=>{select(i);setChanges('');setArtStatus('')}}>Page {i+1}</button>)}</div>
+
+            {drawing&&!book.artwork?<section className="folio waiting"><b>{book.title}</b><p>{page.body}</p></section>:
+              <Sheet book={book} index={index} base={base}/>}
             {artStatus&&<span className="artStatus" role="status">{artStatus}</span>}
-            <div className="tools">
-              <select aria-label="Illustration" value={page.scene} onChange={e=>patch({scene:e.target.value,frame:null})}>
-                {custom&&<option value="custom">Story illustration</option>}
-                {Object.entries(scenes).map(([k,v])=><option key={k} value={k}>{v}</option>)}
-                {page.scene==='frame' && <option value="frame">Video · {page.frame}s</option>}
-              </select>
-              {video && <button onClick={()=>run(pickFrame)}>Use current frame</button>}
-            </div>
             {canDraw&&<div className="artTools">
-              <label>Illustration changes · optional
+              {!book.artwork&&<button className="cook" disabled={!!incomplete||!!changes.trim()} onClick={()=>run(()=>draw(book))}>Illustrate cover</button>}
+              <details key={index}><summary>Change picture on page {index+1}</summary>
+              <label>What should change? (optional)
                 <input maxLength={200} value={changes} onChange={e=>setChanges(e.target.value)}
-                  placeholder="Describe a change for this page"/>
+                  placeholder="Add a detail or leave blank"/>
               </label>
               <button disabled={!!incomplete} onClick={()=>run(()=>draw(book,true))}>
                 {custom?'Regenerate illustration':'Illustrate this page'}
               </button>
-              {!book.artwork&&<button disabled={!!incomplete||!!changes.trim()} onClick={()=>run(()=>draw(book))}>Illustrate all pages</button>}
-              <span>One Nova Pro request via Mumbai. Charges may apply. Save to keep your changes.</span>
+              </details>
+              <span>One paid call per picture via Mumbai, plus one if Nova returns a tool error. Page 1 uses the whole story. Later pictures are optional.</span>
             </div>}
-            <label>Page {index+1} text<textarea dir="auto" rows={4} maxLength={4000} value={page.body} onChange={e=>patch({body:e.target.value})}/></label>
-            <label className="retelling"><input type="checkbox" checked={page.fictional} onChange={e=>patch({fictional:e.target.checked})}/> Mark this page as a fictional retelling</label>
-            {bedrock && <Bedrock route={bedrock} editor="story" clip={clip} player={player} draft={book} apply={update} disabled={busy||book.text!==text}/>}
             {changed && <span>Rebuild the book to apply transcript changes.</span>}
-            <div className="tools"><button disabled={incomplete} className="cook" onClick={()=>run(async()=>{
+            <div className="tools bookActions"><button disabled={incomplete} className="cook" onClick={()=>run(async()=>{
               await api('','PUT',book);setStatus('Book saved locally');onSaved()
             })}>Save book</button>
             <button className="cook" disabled={incomplete} onClick={()=>run(print)}><Printer size={16}/> Print / PDF</button></div>
             <button disabled={incomplete} onClick={()=>run(()=>standalone(printRoot.current,book.title))}>Download offline book (.html)</button>
             <span>Includes the page text and illustrations, including any selected video frames. The recording and transcript stay here.</span>
-          </>}
-        </div>
+        </div>}
       </fieldset>
-      {error && <p role="alert">{error}</p>}
+
     </dialog>
     {visible && book && createPortal(<div className="printBook" ref={printRoot}>
       {book.pages.map((_,i)=><Sheet key={i} book={book} index={i} base={base}/>)}

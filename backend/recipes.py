@@ -4,6 +4,7 @@ import re
 import subprocess
 from typing import Optional
 
+from .art import CookingPicture
 import imageio_ffmpeg
 from fastapi import HTTPException, Query, Response
 from pydantic import BaseModel, Field
@@ -45,6 +46,7 @@ class Ingredient(BaseModel):
 
 
 class Step(BaseModel):
+    picture: Optional[CookingPicture] = Field(None, exclude_if=lambda value: value is None)
     review_ingredient: bool = False
     pinned: Optional[float] = Field(None, ge=0, le=86400)
     text: str = Field(max_length=1000)
@@ -53,6 +55,7 @@ class Step(BaseModel):
 
 
 class Draft(Source):
+    cover: Optional[CookingPicture] = Field(None, exclude_if=lambda value: value is None)
     title: Optional[str] = Field(default=None, max_length=100)
     ingredients: list[Ingredient] = Field(max_length=150)
     steps: list[Step] = Field(min_length=1, max_length=200)
