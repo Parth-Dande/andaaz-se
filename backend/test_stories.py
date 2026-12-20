@@ -1,4 +1,6 @@
+from contextlib import closing
 import sqlite3
+import json
 import subprocess
 import tempfile
 import unittest
@@ -32,11 +34,11 @@ class StoryTests(unittest.TestCase):
         self.assertEqual([page.scene for page in book.pages], ['snow','tea','stars'])
         self.assertEqual([page.start for page in book.pages], [0,2,4.5])
         self.assertEqual(book.pages[1].quote, 'Dadi poured tea.')
-        body = 'दादी ने मेरे लिए स्वेटर बुना।'
+        body = 'दादी ने मेरे लिए चाय बनाई।'
         short = generate(body, 'दादी')
         self.assertEqual(' '.join(p.body for p in short.pages),body)
         self.assertTrue(all(p.start is None for p in short.pages))
-        self.assertIn('yarn',[p.scene for p in short.pages])
+        self.assertIn('tea',[p.scene for p in short.pages])
 
     def test_invalid_sources(self):
         for sample in (' ', 'Too short', '[15] First line\n[3] Time reversed'):
@@ -60,7 +62,7 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(reopened.get(path).status_code,404)
 
     def test_shared_recordings(self):
-        for mode, route in [('Rasoi','recipe'),('Bunaai','pattern')]:
+        for mode, route in [('Rasoi','recipe')]:
             base=self.upload(mode)
             other=self.client.post(base+'/'+route,json={'text':TEXT}).json()
             self.assertEqual(self.client.put(base+'/'+route,json=other).status_code,200)
@@ -80,3 +82,14 @@ class StoryTests(unittest.TestCase):
         book['pages'][0].update(scene='frame',frame=0.5)
         self.assertEqual(self.client.put(base+'/story',json=book).status_code,200)
         self.assertEqual(self.client.get(base+'/story').json()['draft'],book)
+
+    def test_retired_illustration_keeps_page_text(self):
+        url=self.upload()+'/story'
+        draft=generate(TEXT,'Winter').model_dump()
+        draft['pages'][1]['scene']='retired'
+        with closing(sqlite3.connect(self.folder/'library.sqlite')) as db, db:
+            db.execute('INSERT INTO stories(clip,draft) VALUES(?,?)',(url.split('/')[-2],json.dumps(draft)))
+        book=self.client.get(url).json()['draft']
+        self.assertEqual(book['pages'][1]['scene'],'tea')
+        self.assertEqual(book['pages'][1]['body'],draft['pages'][1]['body'])
+        self.client.put(url,json=book).raise_for_status()

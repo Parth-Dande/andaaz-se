@@ -1,3 +1,4 @@
+import {requestDraft,readDraftResponse} from './draftResponse.js'
 import {transcribeAWS,transcriptWarning,needsTranslation} from './recipeFlow.js'
 import Bedrock from './Bedrock'
 import Guide from './Guide'
@@ -5,9 +6,8 @@ import {englishScript,moveStep} from './guideData.js'
 import React, {useState, useRef} from 'react'
 import {CookingPot, Play, X} from 'lucide-react'
 
-const usesAWS=value=>value==='auto'||value.includes('-')
-
-export function SpeechChoice({value,change,cloud,disabled,product="recipe"}){
+export function SpeechChoice({value,change,cloud,disabled}){
+  if(!cloud.enabled)return <span>Offline mode supports playback and manual transcripts only.</span>
   return <label className="speechChoice">Spoken language
     <select value={value} disabled={disabled} onChange={e=>change(e.target.value)}>
       {cloud.enabled&&<>
@@ -16,19 +16,14 @@ export function SpeechChoice({value,change,cloud,disabled,product="recipe"}){
         <option value="en-US">English (US) · AWS</option>
         <option value="auto">Other language · Detect with AWS</option>
       </>}
-      <option value="en">English · Offline</option>
     </select>
-    <span>{usesAWS(value)?'This sends audio to Amazon Transcribe in '+cloud.region+
-      (cloud.bedrock?' and the transcript to Bedrock ('+cloud.bedrock.label+') for an English '+product+' in two calls.':'.')+
-      ' Charges may apply.':'Offline drafts require English. Audio stays on this device.'}</span>
+    <span>Amazon Transcribe processes audio in {cloud.region}. Review the transcript before sending it to Bedrock. Charges may apply.</span>
   </label>
 }
 
 export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
   const dialog=useRef()
   const player=useRef()
-  const [speech,setSpeech]=useState(false)
-  const [language,setLanguage]=useState('hi')
   const [selection,select]=useState(null)
   const choice=clip.state==='DONE' ? clip.language : selection??initialChoice
   const [progress,setProgress]=useState('')
@@ -54,15 +49,11 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
   }
   async function api(path,method='GET',body,headers={}){
     const res=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)})
-    if(!res.ok) {
-      const detail=(await res.json().catch(()=>({}))).detail
-      throw Error(typeof detail==='string'?detail:'Check the transcript length, ingredients and steps.')
-    }
-    return res.json()
+    return readDraftResponse(res)
   }
   function convert(source,useAI){
     if(useAI && bedrock){
-      return api('/english-recipe?region='+encodeURIComponent(bedrock.region),'POST',{text:source},{'X-Andaaz-Action':'bedrock'})
+      return requestDraft(base,'recipe',bedrock.region,source)
     }
     if(/[^\p{Script=Latin}\P{Letter}]/u.test(source)||/\b(karo|phir|thoda|dalo|karein)\b/i.test(source))
       throw Error('English translation needs Bedrock. Use AWS mode or enter English instructions.')
@@ -72,33 +63,32 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
   const pending=['PENDING','CLEANUP'].includes(clip.state)
   const quick=!clip.recipe_saved && !dirty
   function make(){
-    if(!quick) return open()
+    if(!quick || (clip.bytes && !cloud.enabled)) return open()
     setEditing(false)
     run(async()=>{
       let source=''
-      const aws=clip.bytes===0?!!bedrock:pending || usesAWS(choice)
+      const aws=clip.bytes===0?!!bedrock:cloud.enabled
       try {
         if(aws && clip.bytes>0 && clip.state!=='DONE'){
           setProgress('Transcribing with AWS…')
           await transcribeAWS(clip.id,choice,!pending)
         }
         const data=await api('/recipe')
-        setSpeech(data.speech)
         if(data.draft){
           setText(data.draft.text)
           setDraft(data.draft)
           dialog.current.showModal()
           return
         }
-        if(aws || !clip.bytes) source=data.source
-        else {
-          setProgress('Transcribing offline…')
-          setLanguage(choice)
-          source=(await api('/listen?language='+choice,'POST')).text
-        }
+        source=data.source
         setText(source)
+        if(clip.bytes){
+          expand(true)
+          dialog.current.showModal()
+          return
+        }
         if(!source.trim()) throw Error('No speech detected. Retry or enter the words manually.')
-        const warning=transcriptWarning(source,!aws && choice==='hi')
+        const warning=transcriptWarning(source,false)
         if(warning) throw Error(warning)
         setProgress('Translating and writing your recipe…')
         edit(await convert(source,aws))
@@ -130,7 +120,6 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
       expand(!data.draft || needsTranslation(data.draft))
       setText(data.draft?.text || data.source)
       setDraft(data.draft)
-      setSpeech(data.speech)
     })
   }
   function edit(next){
@@ -158,9 +147,9 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
     return clip.bytes>0 && step?.start!=null && <button className="replay" disabled={busy} onClick={()=>review(step)}><Play size={13}/>{step.pinned!=null?"Pinned "+step.pinned:step.start}s</button>
   }
   return <div className="rasoi">
-    {quick && (!clip.bytes||pending||clip.state==='DONE') && bedrock && <span>Make recipe sends the transcript to Bedrock ({bedrock.label}) to translate, then write the recipe. Two model calls may incur charges.</span>}
+    {quick && !clip.bytes && bedrock && <span>Make recipe sends the transcript to Bedrock ({bedrock.label}) to translate, then write the recipe. Two model calls may incur charges.</span>}
     {quick && clip.bytes>0 && !pending && clip.state!=='DONE' && <SpeechChoice value={choice} change={select} cloud={cloud} disabled={busy}/>}
-    <button className="cook launch" data-voice={quick} disabled={busy} onClick={make}><CookingPot size={17}/> {progress||(quick?(pending?'Check status & make recipe':'Make recipe'):'Open recipe')}</button>
+    <button className="cook launch" data-voice={quick} disabled={busy} onClick={make}><CookingPot size={17}/> {progress||(quick?(!clip.bytes?'Make recipe':!cloud.enabled?'Enter transcript':pending?'Check status':clip.state==='DONE'?'Review transcript':'Transcribe audio'):'Open recipe')}</button>
     {quick && !pending && <button className="manual" disabled={busy} onClick={open}>Edit source words</button>}
     {error && !dialog.current?.open && <p role="alert">{error}</p>}
     <dialog className="recipeResult" ref={dialog} onClose={()=>player.current?.pause()} aria-label="Recipe editor">
@@ -203,20 +192,11 @@ export default function Recipe({clip,onSaved,bedrock,cloud,initialChoice}) {
               </button>)}</div>
           </div>}
           <details className="sourceWords" open={expanded} onToggle={e=>expand(e.currentTarget.open)}>
-          <summary>Correct source words</summary>
-          {speech && <div className="tools">
-            <select aria-label="Local speech language" value={language} onChange={e=>setLanguage(e.target.value)}>
-              <option value="en">English</option><option value="hi">Hindi</option><option value="auto">Detect language</option>
-            </select>
-            <button disabled={busy} onClick={()=>{
-              if(text && !confirm('Replace the transcript with local speech recognition?')) return
-              run(async()=>{const words=(await api('/listen?language='+language,'POST')).text;setText(words);setError(transcriptWarning(words,language==='hi'));setDirty(true);setSaved(false)})
-            }}>Transcribe locally</button>
-          </div>}
-          <span>{speech?'Whisper supports up to 10 minutes. ':''}Type or paste one instruction per line.{clip.bytes>0 && ' Optional times like [00:04] link to the recording.'}</span>
+          <summary>Review transcript</summary>
+          <span>Type or paste one instruction per line.{clip.bytes>0 && ' Optional times like [00:04] link to the recording.'}</span>
           <textarea aria-label="Transcript" rows="8" maxLength={12000} disabled={busy} value={text}
             onChange={e=>{setError('');setText(e.target.value);setDirty(true);setSaved(false)}}
-            placeholder={'[00:00] Grate 500 g carrots.\n[00:04] Add thoda sa ghee.\n[00:08] Stir until golden brown.'}/>
+            placeholder="Enter or correct the transcript"/>
           {transcriptWarning(text,false) && <p role="alert">{transcriptWarning(text,false)}</p>}
           {bedrock&&<span>Making or rebuilding sends these words to Bedrock ({bedrock.label}) to translate, then write the recipe. Two model calls may incur charges.</span>}
           <button className="cook" disabled={busy||!text.trim()||!!transcriptWarning(text,false)} onClick={()=>{

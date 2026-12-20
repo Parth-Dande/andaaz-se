@@ -1,6 +1,6 @@
 # Optional AWS transcription and Bedrock review
 
-The library is local. In the guarded app, **Make recipe** on an AWS recording sends the audio track to Transcribe, then sends the transcript to Bedrock in the displayed processing area. Mumbai uses `apac.amazon.nova-pro-v1:0` for two calls, first translation and then recipe editing. Other configured routes use the Nova Lite profiles below. The default Hindi option uses hi-IN. Automatic detection uses Transcribe language identification. Bedrock translates to English, removes chatter and returns structured ingredients and cooking steps linked to timestamps when segment counts match. Review measurements before saving. The original transcript is kept separately. Making or rebuilding from text in the guarded editor also sends the text to Bedrock. Knitting and Story use the same translation and editing flow. Standalone transcription is available under **Transcription details**. Get consent before cloud processing.
+The library is local. In the guarded app, **Transcribe audio** sends the audio to Amazon Transcribe. The transcript stays in the editor for review until you choose to generate the English draft with Bedrock. Mumbai uses `apac.amazon.nova-pro-v1:0` for two calls, first translation and then recipe editing. Other configured routes use the Nova Lite profiles below. The default Hindi option uses hi-IN. Automatic detection uses Transcribe language identification. Bedrock translates to English, removes chatter and returns structured ingredients and cooking steps linked to timestamps when segment counts match. Review measurements before saving. The original transcript is kept separately. Making or rebuilding from text in the guarded editor also sends the text to Bedrock. Stories use the same translation and editing flow. Standalone transcription is available under **Transcription details**. Get consent before cloud processing.
 
 ## Account and spending
 
@@ -62,27 +62,38 @@ If the SDK reports ExpiredToken, refresh the CLI session with `aws sts get-calle
 Use only synthetic, English-language clips of 1–15 seconds each. The command sends audio to AWS. It requests one transcription per clip, polls for up to four minutes each, imports timestamps and checks that both staged objects and the transcription job are gone. It then builds, saves, reloads and removes each test draft. It leaves the private bucket available for app use. Keep test files outside Git.
 
 ```sh
-.venv/bin/python -m backend.live_check /path/recipe.wav /path/scarf.wav /path/story.wav
+.venv/bin/python -m backend.live_check /path/recipe.wav /path/story.wav
 scripts/start-trial.sh
 ```
 
-The recipe clip should mention carrots and milk. The scarf clip should include a row number, knit and purl instructions, and a repeat count. Use three short sentences for the story. Test data is isolated in .data/live-check. If interrupted, run `ANDAAZ_DATA=.data/live-check scripts/start-trial.sh` to check pending jobs, finish cleanup and remove test entries before retrying. Start normally with the default library afterward.
+The recipe clip should mention carrots and milk. Use three short sentences for the story. Test data is isolated in .data/live-check. If interrupted, run `ANDAAZ_DATA=.data/live-check scripts/start-trial.sh` to check pending jobs, finish cleanup and remove test entries before retrying. Start normally with the default library afterward.
 
-Open http://127.0.0.1:8147 and select **Make recipe** with an AWS language for recordings in Rasoi or **Create English pattern** or **Create English storybook** for other collections. The separate **Transcribe locally** button uses Whisper. The live command above exercises S3 and Transcribe with local editors.
+Open http://127.0.0.1:8147 and select **Transcribe audio**. Review the text, then select **Make recipe** or **Create English storybook**. The live command above exercises S3 and Transcribe with local editors.
 
 ## English recipe generation
 
 The fixed prompt in `backend/english_recipe.py` applies to each guarded conversion. It accepts up to 12,000 transcript characters and requests at most 3,500 output tokens. Source timestamps are restored from local line numbers. This uses the same credit and rolling attempt checks as optional review. If the output cannot be verified, edit or shorten the transcript and retry. Offline mode offers local extraction without translation.
 
-## English pattern and book generation
+## English storybook generation
 
-Use the same profile permissions as recipe generation. Both stages allow up to 4,500 output tokens each. The first translates, and the second writes the English pattern or three pages. Scripts and prompts are in `backend/english_drafts.py`. The editor keeps quotes and timestamps local to the original source. Typed notes go directly to Bedrock. Reopening saved work does not trigger inference.
+Use the same profile permissions as recipe generation. Both stages allow up to 4,500 output tokens each. The first translates, and the second writes the three English pages. Scripts and prompts are in `backend/english_drafts.py`. The editor keeps quotes and timestamps local to the original source. Typed notes go directly to Bedrock. Reopening saved work does not trigger inference.
+
+## Storybook art
+
+Mumbai uses the same APAC Nova Pro profile and credit guard for one additional Converse call after editing. Only page text is needed for a new plan. A single-page revision also includes the cast, setting, previous description and optional request. Outputs are capped at 4,400 tokens for three scenes or 2,400 for a revision. There is no automatic inference retry. Cache hits and reopening saved books use no inference.
+
+SQLite `model_usage` records returned token counts, including malformed outputs. The estimate uses [AWS Mumbai price data](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/ap-south-1/index.json) at $0.94 per million input and $3.76 per million output tokens for Nova Pro. Review `backend/art.py` rates if pricing changes. Missing usage or unpriced models leave cost unset. The $0.03 art target is an estimate. For actual charges check AWS Billing.
+
+```sql
+SELECT operation, count(*), sum(input_tokens), sum(output_tokens), sum(estimated_usd)
+FROM model_usage GROUP BY operation;
+```
 
 ## Optional Bedrock review
 
-Launch with `scripts/start-trial.sh`. Create a draft and choose **Suggest edits with Bedrock**. The app shows the destination and asks before sending draft lines to Amazon Nova Lite. The default is the APAC profile via Mumbai. A pattern also includes the local stitch checks. For recipe videos only, selecting the frame checkbox sends one JPEG of the current moment. Review all content and get consent first. Saving or opening an editor alone does not request inference.
+Launch with `scripts/start-trial.sh`. Create a draft and choose **Suggest edits with Bedrock**. The app shows the destination and asks before sending draft lines to Amazon Nova Lite. The default is the APAC profile via Mumbai. For recipe videos only, selecting the frame checkbox sends one JPEG of the current moment. Review all content and get consent first. Saving or opening an editor alone does not request inference.
 
-The model suggests instructions, stitch notation or page captions. Inspect and apply or discard the changes, then save separately. Source transcript, quotes, timestamps and measurement fields stay local to the editor and are not replaced by the model. Instruction text may itself contain names or quantities. Check model output against the source. No Bedrock image generation is included.
+The model suggests instructions or page captions. Inspect and apply or discard the changes, then save separately. Source transcript, quotes, timestamps and measurement fields stay local to the editor and are not replaced by the model. Instruction text may itself contain names or quantities. Check model output against the source. Optional review is separate from the storybook drawing request.
 
 The existing payment guard additionally checks both Amazon Bedrock and AmazonBedrockFoundationModels on paid-plan promotions. There are at most 40 attempts per rolling day per local database, including failed inference attempts. A successful recipe conversion uses two attempts, with output limits of 4,500 tokens for translation and 3,500 for editing. The separate optional review is limited to 30 lines, 4,500 serialized text characters, one optional image and 1,000 output tokens. This does not cap the AWS bill.
 
@@ -90,7 +101,7 @@ Set `ANDAAZ_BEDROCK_REGION` when starting the server to select one route. For ex
 
 | Bedrock endpoint | Model or profile |
 | --- | --- |
-| ap-south-1 | apac.amazon.nova-pro-v1:0 for all three generation flows, apac.amazon.nova-lite-v1:0 for optional review |
+| ap-south-1 | apac.amazon.nova-pro-v1:0 for both generation flows, apac.amazon.nova-lite-v1:0 for optional review |
 | ap-southeast-1 | apac.amazon.nova-lite-v1:0 |
 | eu-central-1, eu-west-1 | eu.amazon.nova-lite-v1:0 |
 | ap-northeast-1, ap-southeast-2, us-east-1, us-west-2 | amazon.nova-lite-v1:0 (direct) |
@@ -106,5 +117,5 @@ aws service-quotas get-service-quota --region "$region" --service-code bedrock -
 An AUTHORIZED result alone cannot verify runtime access. For Mumbai generation, also check `amazon.nova-pro-v1:0`. Check the selected model’s request and daily token limits in AWS Service Quotas for the same endpoint. If a required quota is zero and cannot be adjusted, contact AWS Support before rerunning. Include the region, model, quota code and private request IDs. For pending verification, follow up in [AWS Support Center](https://console.aws.amazon.com/support/home#/case/history). The email address in the original verification error returned an unmonitored mailbox notice. Do not publish account details or request IDs. The live runner exits unsuccessfully if any model review fails, even if the local fallback saves correctly.
 
 ```sh
-.venv/bin/python -m backend.live_check --bedrock /path/recipe.wav /path/scarf.wav /path/story.wav
+.venv/bin/python -m backend.live_check --bedrock /path/recipe.wav /path/story.wav
 ```

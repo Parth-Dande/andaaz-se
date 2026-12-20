@@ -4,7 +4,7 @@
 
 ## Prompt for the next AI session
 
-Maintain the single-action **Make recipe** flow. Start with the [verification notes](#verification) and [remaining work](#remaining-work). The reported Hindi conversion errors were reproduced and fixed. Preserve the original transcript for corrections and keep it separate from the English reading view. Use offline tests first. A live conversion spends AWS credits and requires consent for the input.
+Keep transcript review before Bedrock generation for all recordings. Start with the [verification notes](#verification) and [remaining work](#remaining-work). The reported Hindi conversion errors were reproduced and fixed. Preserve the original transcript for corrections and keep it separate from the English reading view. Use offline tests first. A live conversion spends AWS credits and requires consent for the input.
 
 ## Run the app
 
@@ -18,7 +18,7 @@ python3.13 -m venv .venv
 
 ### Offline mode
 
-Run `scripts/start-offline.sh` and open [the local app](http://127.0.0.1:8146). Choose **Recipe → Type notes**, enter English instructions, select **Make recipe**, review and save. Install [Whisper base](README.md#offline-recipe-walkthrough) for local audio. Offline recipe extraction uses rules and requires English. Stop with Ctrl+C before switching modes. Launchers prefer `.venv313` over `.venv` when both exist. Set `PYTHON` to override.
+Run `scripts/start-offline.sh` and open [the local app](http://127.0.0.1:8146). Choose **Recipe → Type notes**, enter English instructions, select **Make recipe**, review and save. Offline recordings require a manual transcript. Offline recipe extraction uses rules and requires English. Stop with Ctrl+C before switching modes. Launchers prefer `.venv313` over `.venv` when both exist. Set `PYTHON` to override.
 
 ### AWS mode
 
@@ -30,27 +30,35 @@ aws sts get-caller-identity
 scripts/start-trial.sh
 ```
 
-Open [the AWS-enabled app](http://127.0.0.1:8147). The launcher checks credit eligibility and may provision a private staging bucket. Mumbai generation for all three collections needs access to the APAC Nova Pro inference profile and its backing models. Optional reviews need Nova Lite. A successful conversion uses two of the 40 Bedrock attempts allowed per local database in 24 hours. Failed model attempts also count. The limits and credit checks cannot guarantee a zero bill.
+Open [the AWS-enabled app](http://127.0.0.1:8147). The launcher checks credit eligibility and may provision a private staging bucket. Mumbai generation for both collections needs access to the APAC Nova Pro inference profile and its backing models. Optional reviews need Nova Lite. Text generation uses two of the 40 Bedrock attempts allowed per local database in 24 hours. A new illustrated story in Mumbai normally uses three total. Failed model attempts also count. The limits and credit checks cannot guarantee a zero bill.
 
-Choose **Recipe**, record or upload a clip, select **Hindi / Hinglish · AWS**, then press **Make recipe**. Recordings support up to 10 minutes and 50 MiB. Keep the app open during transcription and cloud cleanup. Typed notes skip audio processing. Review **Ingredients**, **Method** and **English script**. Save before refreshing. To correct a recognition error, open **Edit → Correct source words** and rebuild. Rebuilding replaces current edits and uses Bedrock again.
+Choose **Recipe**, record or upload a clip, select **Hindi / Hinglish · AWS**, then press **Transcribe audio**. Check the transcript and press **Make recipe** to authorize the two generation calls. Recordings support up to 10 minutes and 50 MiB. Keep the app open during transcription and cloud cleanup. Typed notes skip audio processing. Review **Ingredients**, **Method** and **English script**. Save before refreshing. To correct a recognition error, open **Edit → Correct source words** and rebuild. Rebuilding replaces current edits and uses Bedrock again.
 
 ## Implementation
 
 | Area | Behavior and code |
 | --- | --- |
-| Studio and library | React in `frontend/src/main.jsx` and `studio.css` shows Recipe, Knitting and Story without sample cards. Recipe titles are automatic. FastAPI in `backend/main.py` exposes saved recipe titles for display and search. |
+| Studio and library | React in `frontend/src/main.jsx` and `studio.css` shows Recipe and Story without sample cards. Recipe titles are automatic. FastAPI in `backend/main.py` exposes saved recipe titles for display and search. |
 | Speech | `backend/cloud.py`, `jobs.py` and `trial.py` handle credit checks, private S3 staging, Transcribe, word times and cleanup. Completed transcripts can be reused. The original media stays in the local library. |
 | English recipe | `backend/bedrock.py` routes the English recipe endpoint through two guarded Converse calls. `backend/english_recipe.py` translates numbered speech segments, then sends English segments and a measurement checklist to the cookbook editor. Mumbai uses `apac.amazon.nova-pro-v1:0`. Other configured endpoints use Nova Lite. |
 | Review and export | `Recipe.jsx` separates the finished recipe from editable source words. `recipeFlow.js` checks for untranslated content. `guideData.js` and `Guide.jsx` build the English script from the current ingredients and steps for reading, printing and HTML export. |
-| Knitting | `backend/knitting.py` extracts rows and checks repeats, edges and stitch arithmetic. Review, follow rows and export a pattern. |
-| Story | `backend/stories.py` creates three pages with quotes and local SVG art or selected frames. Print or export a standalone book. Recipe and knitting entries offer companion books under **More options**. |
-| Optional review | **Suggest edits with Bedrock** uses Nova Lite for all collections. Review draft lines, optional stitch checks or one selected recipe frame before sharing. Apply or discard suggestions, then save separately. |
+| Story | `backend/stories.py` creates three pages with quotes and local SVG art or selected frames. Print or export a standalone book. Recipe entries offer companion books under **More options**. |
+| Optional review | **Suggest edits with Bedrock** uses Nova Lite for all collections. Review draft lines or one selected recipe frame before sharing. Apply or discard suggestions, then save separately. |
 
-## English knitting and storybook generation
+## English storybook generation
 
-The studio offers **Create English pattern** and **Create English storybook** in AWS mode. The optional title labels the library item. `frontend/src/EnglishDraft.jsx` handles transcription, progress, generation and rebuilding. Existing drafts open locally. A companion book can be generated from a recipe or knitting entry.
+The studio offers **Create English storybook** after transcript review. A saved recipe can also become a companion book. The guarded endpoint `/api/clips/{uid}/english-story` uses two Nova Pro passes in Mumbai. The first translates the three original passages. The second edits the English text for reading aloud. If editing loses the page boundaries, the app uses the translated passages. Original quotes and playback times stay local.
 
-The guarded endpoints `/api/clips/{uid}/english-pattern` and `/api/clips/{uid}/english-story` share the recipe translator with specialized prompts. `backend/english_drafts.py` sends only the translated sections to the second pass. Patterns keep repeats separate from stitch notation. The local checker flags mismatches for review. Stories use the same three source passages as the offline editor. The model must supply three distinct page fields. Quotes, playback times and illustration selection are controlled locally. Verify names, stitch counts and source fidelity before sharing.
+Both editors use background generation and poll for results. A dropped response can be retrieved without repeating the paid request. Results are available for 15 minutes on the running server. Save drafts before refreshing.
+
+## Storybook art
+
+1. After the reviewed transcript becomes three English pages, `Story.jsx` posts the page bodies to `/api/clips/{uid}/illustrations`. The guarded Mumbai route uses `apac.amazon.nova-pro-v1:0`. The model returns one shared cast and environment followed by three numbered scene plans. Each plan includes a description, light, setting, poses, objects and optional point arrays.
+2. `backend/art.py` rejects unknown fields, missing pages, unknown actors, repeated drawings, invalid sizes, out-of-bounds coordinates and non-hex colors. Each scene allows six actors, 24 objects and 12 paths of up to 32 points. React builds trusted SVG components in `StoryArt.jsx`, including texture, shadows, landscape layers and local clip paths. No model markup, URLs or arbitrary SVG commands are interpreted.
+3. The server serializes cache misses. SQLite `art_cache` keys plans by clip and request digest. **Save book** stores the selected artwork with the draft. Reopening uses that snapshot. A revision sends the selected passage, previous scene description, optional change request and existing cast and setting. The server keeps the cast and other two scene plans. Source quotes and timestamps remain linked to the original.
+4. If validation or credit checks fail, keep existing art or choose local art or a frame. Review the scene visually. Stylized figures and a limited object vocabulary can approximate unfamiliar subjects, overlap or miss a detail. A locked cast limits adding new characters in a revision. Rebuilding the whole book can redesign them.
+
+See [AWS metering](docs/aws.md#storybook-art). Keep knitting removed. Historical recordings remain on disk and retired entries stay out of the active library.
 
 ## Conversion fixes
 
@@ -61,15 +69,24 @@ The guarded endpoints `/api/clips/{uid}/english-pattern` and `/api/clips/{uid}/e
 
 ## Verification
 
-- `scripts/check-offline.sh` passed 50 backend tests, 10 frontend tests and the production frontend build. AWS calls are mocked in the automated suite.
+- `scripts/check-offline.sh` passed 53 backend tests, 11 frontend tests and the production frontend build. AWS calls are mocked in the automated suite.
 - Regression coverage includes translation handoff, blank steps, ingredient links, merged segments, split kilograms, ambiguous spoons, fractions, invalid quantities and untranslated output.
 - A live Bedrock test via Mumbai reused a saved two-minute Hindi transcript. Nova Pro returned a five-step English recipe with two ghee additions, optional extra sugar in the method and a final two-minute roast. The test exercised the conversion endpoint without re-uploading audio or overwriting a user draft. Local wording cleanup and the merged-segment regression test followed that run.
-- Live Mumbai tests with synthetic Hindi notes generated a two-row scarf pattern and a three-page book. Both rows preserved 26 stitches. Source quotes and times survived saving and reopening. The frontend tests simulate audio upload and Transcribe for knitting and typed notes for stories. New live recordings were not uploaded for these checks.
+- Live Mumbai tests generated three English pages from a saved Hindi transcript. The original quotes and timestamps were retained. Frontend tests simulate transcript review and creation from typed notes.
 - Earlier [live service checks](docs/live-results.md) cover S3, Transcribe and optional Nova Lite review. These are separate from the Nova Pro conversion test.
+
+### Synthetic illustration run
+
+- A synthetic English recording passed live S3 staging, Transcribe, cleanup, transcript handoff, Nova Pro translation and editing, then one request for three drawings. Verified the SQLite cache, save and reopen. Browser checks covered desktop and mobile layouts. Maya kept her yellow coat across sunrise with the kite, the river and boat, and the lantern at night. A page-two revision added a rainbow and enlarged the boat. The standalone HTML printed to three illustrated pages in Chromium.
+- Live Hinglish notes produced an umbrella, a bridge with a boat, then tea with grandmother. Hindi notes translated successfully, but the model returned “short bob” outside the allowed vocabulary. After normalization, the captured response passed offline replay for the flower, cup and bird scenes. One invalid revision was rejected safely. A separate live revision succeeded.
+- The English illustration call used 742 input and 991 output tokens, about $0.00442. All 12 Nova Pro responses in this isolated run, including probes and rejected outputs, totaled an estimated $0.02430. S3 and Transcribe are separate. Final billing remains unverified.
 
 ## Remaining work
 
-1. Start with fresh, consented knitting and story recordings through the full AWS flow. Check the updated flow on mobile and desktop, including save, reopen, cook-along, print and HTML export. Verify spoken English, mixed Hindi and English, and another supported language with consented recordings.
+Repeat the Hindi flow with fresh audio when authorized. Check uncommon characters, crowded scenes, long books, physical printers and mobile Safari. Review any new AWS spending before testing.
+
+
+1. Start with fresh, consented recipe and story recordings through the full AWS flow. Check the updated flow on mobile and desktop, including save, reopen, cook-along, print and HTML export. Verify spoken English, mixed Hindi and English, and another supported language with consented recordings.
 2. Improve quantity checks for repeated amounts. Current checks compare sets of values and units. They can miss a duplicated time or an amount assigned to the wrong ingredient. Compare the optional ingredient list against the method before cooking.
 3. Improve alignment when translation combines segments. Language detection is heuristic and can miss untranslated Latin-script words. Verify the original recording when the model omits detail.
 4. Review the [demo checklist](docs/demo.md) against the current controls before recording the submission. No Strands orchestration, automatic gesture measurement or voice cloning is implemented.

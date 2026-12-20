@@ -36,7 +36,7 @@ class TrialTests(unittest.TestCase):
                     check_trial(session)
 
     @patch('boto3.Session',side_effect=AssertionError('Unexpected live call'))
-    def test_three_mocked_round_trips(self, unused):
+    def test_both_mocked_round_trips(self, unused):
         cloud=Cloud('demo-bucket')
         cloud.owner='demo'
         cloud.s3=Mock()
@@ -50,7 +50,7 @@ class TrialTests(unittest.TestCase):
         with wave.open(buf,'wb') as stream:
             stream.setparams((1,2,16000,0,'NONE',''))
             stream.writeframes(bytes(64000))
-        examples=['Grate carrots. Add milk.', 'Cast on 26 stitches. Two edges. Row one knit two purl two repeat six times.',
+        examples=['Grate carrots. Add milk.',
                   'The snow fell. Dadi made tea. We watched stars.']
         with tempfile.TemporaryDirectory() as tmp, patch('builtins.print'):
             folder=Path(tmp)
@@ -67,8 +67,8 @@ class TrialTests(unittest.TestCase):
                 cloud.transcribe.get_transcription_job.side_effect=[done,done,missing]
                 run_case(client,folder,cloud,mode,editor,buf.getvalue())
             self.assertEqual(client.get('/api/clips').json(),[])
-            self.assertEqual(cloud.transcribe.start_transcription_job.call_count,3)
-            self.assertEqual(cloud.s3.head_object.call_count,6)
+            self.assertEqual(cloud.transcribe.start_transcription_job.call_count,len(CASES))
+            self.assertEqual(cloud.s3.head_object.call_count,2*len(CASES))
 
     def test_paid_plan_needs_explicit_unexpired_service_credits(self):
         session = Mock()

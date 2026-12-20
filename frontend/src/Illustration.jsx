@@ -21,8 +21,8 @@ function Cup({x,y,colour}){
 
 export default function Illustration({scene}){
   const night=scene==='stars'
-  const indoors=scene==='tea'||scene==='yarn'
-  const descriptions={snow:'A snow-covered cottage among fir trees',stars:'Stars over a moonlit village',tea:'Two steaming cups by a window',yarn:'Knitting needles and a ball of wool'}
+  const indoors=scene==='tea'
+  const descriptions={snow:'A snow-covered cottage among fir trees',stars:'Stars over a moonlit village',tea:'Two steaming cups by a window'}
   return <svg viewBox="0 0 600 320" role="img" aria-label={descriptions[scene]} xmlns="http://www.w3.org/2000/svg">
     <rect width="600" height="320" fill={night?'#203555':indoors?'#b9583f':'#edb579'}/>
     <circle cx="428" cy="80" r="45" fill="#fff0bf"/>
@@ -45,14 +45,7 @@ export default function Illustration({scene}){
       <path d="M0 0H60V230H0ZM540 0H600V230H540ZM292 0H308V240H292ZM0 96H600V111H0Z" fill="#733637"/>
       <rect y="218" width="600" height="102" fill="#cf7547"/>
       <ellipse cx="310" cy="273" rx="216" ry="20" fill="#a94f39"/>
-      {scene==='tea'?<><Cup x={206} y={224} colour="#255169"/><Cup x={387} y={236} colour="#397d88"/></>:
-      <g fill="none" strokeLinecap="round">
-        <path d="M313 221L215 50M352 210L470 64" stroke="#63362b" strokeWidth="11"/>
-        <path d="M302 251C175 317 232 208 118 267" stroke="#99343e" strokeWidth="9"/>
-        <circle cx="316" cy="201" r="82" fill="#a8343f"/>
-        {[0,1,2,3,4].map(i=><ellipse key={i} cx="316" cy="201" rx={74-i*11} ry="76" transform="rotate(-38 316 201)" stroke="#e97763" strokeWidth="5"/>)}
-        <path d="M246 225Q315 160 383 163M256 241Q315 180 394 182M271 257Q325 196 396 201" stroke="#ffb073" strokeWidth="10"/>
-      </g>}
+      <Cup x={206} y={224} colour="#255169"/><Cup x={387} y={236} colour="#397d88"/>
     </>}
   </svg>
 }

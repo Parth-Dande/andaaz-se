@@ -8,25 +8,15 @@ export function moveStep(draft,from,to){
   }))}
 }
 
-export function guideData(draft,checks=[]){
-  if(draft.steps){
-    return {
-      category:'Recipe',
-      script:englishScript(draft.steps,draft.ingredients),
-      materials:draft.ingredients.map(i=>[i.name,i.amount.trim()||'Confirm amount']),
-      instructions:draft.steps.map((s,i)=>({
-        label:'Step '+(i+1),body:s.text,note:s.cue,start:s.pinned??s.start,
-        items:draft.ingredients.filter(item=>item.step===i).map(item=>item.name+' · '+(item.amount.trim()||'Confirm amount'))
-      }))
-    }
-  }
+export function guideData(draft){
   return {
-    category:'Bunaai',
-    materials:[['Yarn',draft.yarn],['Needles',draft.needles],['Gauge',draft.gauge],['Cast on',draft.cast_on],['Total edge stitches',draft.edges]].map(([k,v])=>[k,v===null||v===''?'Check with knitter':v]),
-    instructions:[...draft.rows.map((r,i)=>({
-      label:r.label,body:r.stitches+' × '+(r.repeats??'?'),start:r.start,
-      note:checks[i]?.message||'Check stitch count',items:[checks[i]?.end!=null?'Count checked':'Review before knitting']
-    })),...(draft.finish?[{label:'Finish',body:draft.finish,items:[]}]:[])]
+    category:'Recipe',
+    script:englishScript(draft.steps,draft.ingredients),
+    materials:draft.ingredients.map(i=>[i.name,i.amount.trim()||'Confirm amount']),
+    instructions:draft.steps.map((s,i)=>({
+      label:'Step '+(i+1),body:s.text,note:s.cue,start:s.pinned??s.start,
+      items:draft.ingredients.filter(item=>item.step===i).map(item=>item.name+' · '+(item.amount.trim()||'Confirm amount'))
+    }))
   }
 }
 

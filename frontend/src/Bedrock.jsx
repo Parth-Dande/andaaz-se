@@ -1,6 +1,6 @@
 import React,{useState} from 'react'
 
-const fields={recipe:['steps','text'],pattern:['rows','stitches'],story:['pages','body']}
+const fields={recipe:['steps','text'],story:['pages','body']}
 
 export default function Bedrock({route,clip,editor,draft,apply,player,disabled}){
   const [busy,setBusy]=useState(false)
@@ -10,7 +10,7 @@ export default function Bedrock({route,clip,editor,draft,apply,player,disabled})
   const [collection,key]=fields[editor]
   async function review(){
     const frame=photo?player.current.currentTime:null
-    if(!confirm('Send the current '+editor+' lines'+(editor==='pattern'?' and stitch checks':'')+(photo?' and one video frame at '+frame.toFixed(1)+'s':'')+' to Amazon Bedrock for processing in '+route.label+'? Usage may incur charges.'))return
+    if(!confirm('Send the current '+editor+' lines'+(photo?' and one video frame at '+frame.toFixed(1)+'s':'')+' to Amazon Bedrock for processing in '+route.label+'? Usage may incur charges.'))return
     setBusy(true)
     report('')
     setProposal(null)
@@ -34,8 +34,8 @@ export default function Bedrock({route,clip,editor,draft,apply,player,disabled})
     {proposal && proposal.original===draft && !disabled && <>
       <p>{proposal.review}</p>
       <ol>{proposal.draft[collection].map((item,i)=><li key={i}>{item[key]}
-        {proposal.checks[i] && <span>{proposal.checks[i].message}</span>}</li>)}</ol>
-      <span>Verify all details before saving. This replaces the draft’s {editor==='story'?'page text':editor==='recipe'?'instructions':'stitch notation'}.</span>
+        </li>)}</ol>
+      <span>Verify all details before saving. This replaces the draft’s {editor==='story'?'page text':'instructions'}.</span>
       <div className="tools">
         <button onClick={()=>{apply(proposal.draft);setProposal(null)}}>Apply edits</button>
         <button onClick={()=>setProposal(null)}>Discard</button>

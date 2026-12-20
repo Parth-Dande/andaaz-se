@@ -5,7 +5,6 @@ import os
 from .cloud import Cloud
 from .bedrock import install_bedrock
 from .jobs import install
-from .knitting import install_knitting
 from .stories import install_stories
 from .samples import install_samples, install_notes
 from .recipes import install_recipes
@@ -55,6 +54,10 @@ def create_app(folder, cloud=None):
             id TEXT PRIMARY KEY, title TEXT, mode TEXT, mime TEXT,
             bytes INTEGER, created TEXT DEFAULT CURRENT_TIMESTAMP)""")
 
+        # Keep older, unsupported library entries on disk without exposing them in the app.
+        db.execute("""CREATE VIEW IF NOT EXISTS active_clips AS
+                      SELECT *,rowid AS library_order FROM clips WHERE mode IN ('Rasoi','Kahaani')""")
+
     @app.middleware('http')
     async def protect(request, call_next):
         if request.headers.get('sec-fetch-site') == 'cross-site':
@@ -68,19 +71,18 @@ def create_app(folder, cloud=None):
     @app.get('/api/clips')
     def library():
         with connect() as db:
-            rows = db.execute('''SELECT clips.*, jobs.language, jobs.state, jobs.result,
+            rows = db.execute('''SELECT clips.id, clips.title, clips.mode, clips.mime, clips.bytes, clips.created, jobs.language, jobs.state, jobs.result,
                 EXISTS(SELECT 1 FROM recipes WHERE clip=clips.id) AS recipe_saved,
                 (SELECT json_extract(draft,'$.title') FROM recipes WHERE clip=clips.id) AS recipe_title,
-                EXISTS(SELECT 1 FROM patterns WHERE clip=clips.id) AS pattern_saved,
                 EXISTS(SELECT 1 FROM stories WHERE clip=clips.id) AS book_saved
-                FROM clips LEFT JOIN jobs ON jobs.clip=clips.id ORDER BY clips.rowid DESC''')
+                FROM active_clips AS clips LEFT JOIN jobs ON jobs.clip=clips.id ORDER BY clips.library_order DESC''')
             return [dict(row, result=json.loads(row['result']) if row['result'] else None)
                     for row in rows]
 
     @app.post('/api/clips', status_code=201)
     def upload(title: str = Form(...), mode: str = Form(...), file: UploadFile = File(...)):
         title = title.strip()
-        if not 1 <= len(title) <= 80 or mode not in ('Rasoi', 'Bunaai', 'Kahaani'):
+        if not 1 <= len(title) <= 80 or mode not in ('Rasoi', 'Kahaani'):
             raise HTTPException(400, 'Provide a title and a valid collection.')
         if not file.size or file.size > LIMIT:
             raise HTTPException(413, 'Choose a non-empty recording up to 50 MB.')
@@ -105,7 +107,7 @@ def create_app(folder, cloud=None):
     @app.get('/api/clips/{uid}')
     def playback(uid: str):
         with connect() as db:
-            row = db.execute('SELECT mime FROM clips WHERE id=?', (uid,)).fetchone()
+            row = db.execute('SELECT mime FROM active_clips WHERE id=?', (uid,)).fetchone()
         if not row or not (folder / uid).is_file():
             raise HTTPException(404)
         return FileResponse(folder / uid, media_type=row['mime'])
@@ -114,7 +116,6 @@ def create_app(folder, cloud=None):
     install(app, connect, folder, cloud)
     frame = install_recipes(app, connect, folder)
     install_bedrock(app, connect, cloud, frame)
-    install_knitting(app, connect, folder)
     install_stories(app, connect, folder)
     install_samples(app, connect)
     install_notes(app, connect)

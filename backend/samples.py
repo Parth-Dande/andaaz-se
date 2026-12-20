@@ -9,13 +9,6 @@ Add the carrots and stir until golden brown.
 Pour in 1 litre milk.
 Cook until the milk thickens.
 Add 3 tbsp sugar and cardamom."""),
-    'Bunaai': ('Nani’s red scarf', """Use red wool yarn.
-Use 4 mm needles.
-Cast on twenty-six stitches.
-Leave one edge stitch on each side.
-Row 1: knit two, purl two. Repeat seven times.
-Row 2: K2 P2 x 6.
-Bind off loosely."""),
     'Kahaani': ('The first snow in Shimla', """When I was eight, the first snow in Shimla came before sunrise.
 Dadi wrapped her long red scarf around both of us.
 That evening we counted the stars until our tea went cold."""),
@@ -29,7 +22,7 @@ def install_samples(app, connect):
         db.execute('CREATE UNIQUE INDEX IF NOT EXISTS sample_source ON samples(source)')
 
     @app.post('/api/samples/{mode}')
-    def sample(mode: Literal['Rasoi','Bunaai','Kahaani']):
+    def sample(mode: Literal['Rasoi','Kahaani']):
         title, source = SAMPLES[mode]
         with connect() as db:
             db.execute('BEGIN IMMEDIATE')
@@ -53,7 +46,7 @@ def install_notes(app, connect):
             SELECT clip,source FROM notes UNION ALL SELECT clip,source FROM samples''')
 
     @app.post('/api/notes', status_code=201)
-    def note(mode: Literal['Rasoi','Bunaai','Kahaani']=Form(...),
+    def note(mode: Literal['Rasoi','Kahaani']=Form(...),
              title: str=Form(...), text: str=Form(...)):
         if not 1 <= len(title.strip()) <= 80 or not 1 <= len(text.strip()) <= 12000:
             raise HTTPException(422,'Enter a title and up to 12,000 characters of notes.')

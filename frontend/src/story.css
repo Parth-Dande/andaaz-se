@@ -21,3 +21,23 @@
   .printBook .folio svg,.printBook .folio img{display:block;width:100%;max-height:95mm;object-fit:contain}
   .printBook .folio p{font-size:15pt;orphans:3;widows:3}
 }
+.kahaani dialog{width:min(1100px,96vw)}
+.kahaani .hasPages{grid-template-columns:minmax(240px,.72fr) minmax(0,1.28fr)}
+.kahaani .hasPages>div:first-child{background:#faf5ed;padding:18px;border-radius:16px}
+.kahaani .artTools{padding:14px 16px;border-radius:14px;background:#f2f5ee;margin:12px 0 20px}
+.clip .kahaani .artTools button{padding:9px 12px;margin:5px 8px 5px 0;color:#165448;background:#fffdf7;border-color:#9db8a6}
+.kahaani .artStatus{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.kahaani .artProgress{display:flex;align-items:center;gap:12px;padding:12px;background:#e8f4ee;border-radius:12px}
+.kahaani progress{accent-color:#1f6350;width:30%}
+.kahaani .folio svg{height:auto;aspect-ratio:auto}
+.kahaani .folioTop b{overflow-wrap:anywhere;min-width:0}
+.kahaani .recipeHead span{flex:1;text-align:right;line-height:1.25}
+.kahaani .recipeHead button{flex-shrink:0}
+@media(max-width:760px){
+  .kahaani .hasPages{grid-template-columns:minmax(0,1fr);gap:14px}
+  .kahaani .hasPages>div:first-child{padding:12px}
+  .kahaani .folio{padding:12px}
+  .kahaani .folio p{font-size:18px}
+  .kahaani .tools select{max-width:100%}
+  .clip .kahaani .artTools button{width:100%;margin-right:0}
+}

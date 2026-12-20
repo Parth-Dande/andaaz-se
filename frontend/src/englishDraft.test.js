@@ -2,26 +2,26 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import React,{act} from 'react'
 import {JSDOM} from 'jsdom'
+import {renderBook} from './bookExport.js'
 import {createServer} from 'vite'
 
-for(const editor of ['pattern','story']){
-  test('one action creates English '+editor+' with no extra AWS calls on reopen',async t=>{
+for(const [editor,audio] of [['story',true],['story',false]]){
+  test((audio?'review audio before creating ':'notes create ')+editor+' with no extra AWS calls on reopen',async t=>{
     const {window}=new JSDOM('<div id="root"></div>',{url:'http://localhost/'})
     Object.assign(globalThis,{window,document:window.document,FormData:window.FormData,IS_REACT_ACT_ENVIRONMENT:true})
     window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
     window.HTMLMediaElement.prototype.pause=()=>{}
     const server=await createServer({server:{middlewareMode:true,ws:false,hmr:false,watch:null},optimizeDeps:{noDiscovery:true}})
     t.after(()=>server.close())
-    const knitting=editor==='pattern'
-    const text=knitting?'दो सीधे दो उल्टे':'बर्फ गिरी। चाय बनी। तारे दिखे।'
+    const text='बर्फ गिरी। चाय बनी। तारे दिखे।'
     const clips=[],actions=[]
     globalThis.fetch=async(url,opts={})=>{
       const reply=data=>({ok:true,json:async()=>data})
       if(url==='/api/cloud') return reply({enabled:true,region:'ap-south-1',bedrock:{region:'ap-south-1',label:'APAC via Mumbai'}})
       if(url==='/api/clips'&&!opts.method)return reply([...clips])
-      if(url===(knitting?'/api/clips':'/api/notes')){
-        clips.push({id:'entry',mode:opts.body.get('mode'),bytes:knitting?5:0,
-          mime:knitting?'audio/webm':'text/markdown',title:opts.body.get('title')})
+      if(url===(audio?'/api/clips':'/api/notes')){
+        clips.push({id:'entry',mode:opts.body.get('mode'),bytes:audio?5:0,
+          mime:audio?'audio/webm':'text/markdown',title:opts.body.get('title')})
         return reply({id:'entry'})
       }
       if(url.endsWith('/transcribe')){
@@ -29,19 +29,28 @@ for(const editor of ['pattern','story']){
         clips[0].state='DONE'
         return reply({state:'DONE'})
       }
-      if(url.endsWith('/'+editor))return reply({source:knitting&&!clips[0].state?'':text})
-      if(url.endsWith('/check'))return reply([{end:26,message:'26 out'}])
-      if(url.endsWith('/english-'+editor+'?region=ap-south-1')){
+      if(url.includes('/illustrations?')){
+        actions.push('art')
+        assert.equal(opts.headers['X-Andaaz-Action'],'bedrock')
+        const request=JSON.parse(opts.body)
+        assert.deepEqual(request.pages,['Snow fell.','Tea was served.','Stars appeared.'])
+        if(audio)return {ok:false,status:502,json:async()=>({detail:'Invalid drawing.'})}
+        return reply({artwork:{environment:'winter',cast:[],scenes:request.pages.map((description,i)=>({
+          page:i+1,description,light:i===2?'night':'day',place:'snow',sky:'#abcdef',ground:'#ffeedd',
+          objects:[{kind:['snowman','cup','star'][i],x:300,y:350,w:100,h:100,color:'#eda438'}],
+          actors:[],paths:[]}))}})
+      }
+      if(url.endsWith('/'+editor))return reply({source:audio&&!clips[0].state?'':text})
+      if(url.split('&job=')[0].endsWith('/english-'+editor+'?region=ap-south-1')){
         actions.push(opts.headers['X-Andaaz-Action'])
         assert.equal(JSON.parse(opts.body).text,text)
-        return reply(knitting?{text,yarn:'Wool',needles:'',gauge:'',finish:'',rows:[{label:'Row 1',stitches:'K2 P2',repeats:6}]}:
-          {text,title:'Winter',pages:['Snow fell.','Tea was served.','Stars appeared.'].map(body=>({body,scene:'snow',quote:'source',fictional:false}))})
+        return reply({text,title:'Winter',pages:['Snow fell.','Tea was served.','Stars appeared.'].map(body=>({body,scene:'snow',quote:'source',fictional:false}))})
       }
       throw Error(url)
     }
     await act(async()=>{await server.ssrLoadModule('/src/main.jsx')})
-    await act(async()=>document.querySelectorAll('.tabs button')[knitting?1:2].click())
-    if(knitting){
+    await act(async()=>document.querySelectorAll('.tabs button')[1].click())
+    if(audio){
       const file=document.querySelector('input[type=file]')
       Object.defineProperty(file,'files',{value:[new File(['audio'],'voice.webm',{type:'audio/webm'})]})
       await act(async()=>file.dispatchEvent(new window.Event('change',{bubbles:true})))
@@ -53,15 +62,40 @@ for(const editor of ['pattern','story']){
     }
     assert.deepEqual(actions,[])
     const submit=document.querySelector('form .save')
-    assert.match(submit.textContent,/Create English/)
+    assert.match(submit.textContent,audio?/Transcribe audio/:/Create English/)
     await act(async()=>submit.click())
-    const expected=knitting?['hi-IN','bedrock']:['bedrock']
+    if(audio){
+      assert.deepEqual(actions,['hi-IN'])
+      assert.equal(document.querySelector('dialog[open] .sourceWords textarea').value,text)
+      await act(async()=>document.querySelector('dialog[open] .englishDraft button').click())
+    }
+    const expected=audio?['hi-IN','bedrock','art']:['bedrock','art']
     assert.deepEqual(actions,expected)
-    if(knitting)assert.equal(document.querySelector('dialog[open] input[placeholder="K2 P2"]').value,'K2 P2')
-    else assert.equal(document.querySelector('dialog[open] .folio p').textContent,'Snow fell.')
+    assert.equal(document.querySelector('dialog[open] .folio p').textContent,'Snow fell.')
+    if(audio){
+      assert.match(document.querySelector('.artStatus').textContent,/Invalid drawing/)
+      assert.equal(document.querySelector('dialog[open] .folio svg').getAttribute('viewBox'),'0 0 600 320')
+    }else{
+      const root=document.querySelector('.printBook')
+      const drawings=root.querySelectorAll('svg[viewBox="0 0 800 600"]')
+      assert.equal(drawings.length,3)
+      assert.deepEqual([...drawings].map(d=>d.getAttribute('aria-label')),['Snow fell.','Tea was served.','Stars appeared.'])
+      const html=await renderBook(root,'Winter')
+      const doc=new JSDOM(html).window.document
+      assert.equal(doc.querySelectorAll('section svg').length,3)
+      assert.equal(doc.querySelectorAll('script,image,foreignObject,iframe,use,audio,video').length,0)
+      for(const element of doc.querySelectorAll('[fill^="url"]')){
+        const id=element.getAttribute('fill').slice(5,-1)
+        assert.ok(element.closest('svg').querySelector('[id="'+id+'"]'))
+      }
+      assert.doesNotMatch(html,/बर्फ|\/api\//)
+      const selector=document.querySelector('select[aria-label="Illustration"]')
+      selector.value='tea'
+      await act(async()=>selector.dispatchEvent(new window.Event('change',{bubbles:true})))
+      assert.equal(document.querySelector('dialog[open] .folio svg').getAttribute('viewBox'),'0 0 600 320')
+    }
     document.querySelector('dialog[open]').open=false
     await act(async()=>document.querySelector('.launch').click())
     assert.deepEqual(actions,expected)
-    if(knitting)await act(async()=>new Promise(resolve=>setTimeout(resolve,300)))
   })
 }

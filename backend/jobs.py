@@ -42,7 +42,7 @@ def install(app, connect, folder, cloud):
         if language not in ('hi-IN', 'en-IN', 'en-US', 'auto'):
             raise HTTPException(400, 'Unsupported language.')
         with lock, connect() as db:
-            if not db.execute('SELECT id FROM clips WHERE id=? AND bytes>0', (uid,)).fetchone():
+            if not db.execute('SELECT id FROM active_clips WHERE id=? AND bytes>0', (uid,)).fetchone():
                 raise HTTPException(404)
             job = db.execute('SELECT * FROM jobs WHERE clip=?', (uid,)).fetchone()
             if job and job['state'] != 'FAILED':
@@ -86,6 +86,8 @@ def install(app, connect, folder, cloud):
     @app.delete('/api/clips/{uid}', status_code=204)
     def delete(uid: str):
         with lock, connect() as db:
+            if not db.execute('SELECT 1 FROM active_clips WHERE id=?',(uid,)).fetchone():
+                raise HTTPException(404)
             job = db.execute('SELECT * FROM jobs WHERE clip=?', (uid,)).fetchone()
             if job and job['state'] in ('PENDING', 'CLEANUP'):
                 verify(job)

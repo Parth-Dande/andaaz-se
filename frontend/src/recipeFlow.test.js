@@ -11,7 +11,7 @@ test('flag mismatched script and suspicious quantities without blocking Hindi an
   assert.equal(transcriptWarning('[0.01] पहले 1 kg गाजर',true),'')
 })
 
-test('one Make recipe click uploads, transcribes in hi-IN and opens a draft without another screen',async t=>{
+test('recording pauses for transcript corrections before Bedrock',async t=>{
   const {window}=new JSDOM('<div id="root"></div>',{url:'http://localhost/'})
   Object.assign(globalThis,{window,document:window.document,FormData:window.FormData,IS_REACT_ACT_ENVIRONMENT:true})
   window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
@@ -30,7 +30,7 @@ test('one Make recipe click uploads, transcribes in hi-IN and opens a draft with
     }
     if(url==='/api/clips')return reply([...clips,{id:'sample',mime:'text/plain',title:'Winter halwa',mode:'Rasoi'}])
     if(url.endsWith('/transcribe'))return reply({state:'DONE'})
-    if(url.endsWith('/english-recipe?region=ap-south-1')){
+    if(url.split('&job=')[0].endsWith('/english-recipe?region=ap-south-1')){
       assert.equal(opts.headers['X-Andaaz-Action'],'bedrock')
       return reply({title:'Carrots',text:source,ingredients:[],steps:[{text:'Wash 1 kg of carrots.'}]})
     }
@@ -42,7 +42,7 @@ test('one Make recipe click uploads, transcribes in hi-IN and opens a draft with
   Object.defineProperty(input,'files',{value:[new File(['hello'],'voice.webm',{type:'audio/webm'})]})
   await act(async()=>input.dispatchEvent(new window.Event('change',{bubbles:true})))
   const button=document.querySelector('form .save')
-  assert.match(button.textContent,/Make recipe/)
+  assert.match(button.textContent,/Transcribe audio/)
   assert.equal(document.querySelector('form select').value,'hi-IN')
   assert.equal(calls.length,2)
   await act(async()=>button.click())
@@ -50,6 +50,14 @@ test('one Make recipe click uploads, transcribes in hi-IN and opens a draft with
   const starts=calls.filter(([url])=>url.endsWith('/transcribe'))
   assert.equal(starts.length,1)
   assert.equal(starts[0][1].body.get('language'),'hi-IN')
+  assert.equal(calls.some(([url])=>url.includes('/english-recipe')),false)
+  const area=document.querySelector('dialog[open] .sourceWords textarea')
+  assert.equal(area.value,source)
+  const correction=source+' धो लें'
+  Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set.call(area,correction)
+  await act(async()=>area.dispatchEvent(new window.Event('input',{bubbles:true})))
+  await act(async()=>document.querySelector('.sourceWords .cook').click())
+  assert.equal(JSON.parse(calls.find(([url])=>url.includes('/english-recipe'))[1].body).text,correction)
   assert.equal(document.querySelector('dialog[open] .step textarea').value,'Wash 1 kg of carrots.')
   assert.equal(document.querySelector('.sourceWords').open,false)
   assert.equal(document.querySelector('.recipeGrid').hidden,true)

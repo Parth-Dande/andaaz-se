@@ -6,24 +6,22 @@ A synthetic Hindi cooking clip with an English loanword was submitted to Amazon 
 
 ## Latest live run
 
-The guarded app received **3/3 live Bedrock proposals** through `apac.amazon.nova-lite-v1:0` in Mumbai. Daily Nova Lite quotas were positive in Mumbai and Tokyo. A separate minimal global Nova 2 Lite prompt also worked. The app retained its APAC route.
+The guarded app received **live Bedrock proposals** through `apac.amazon.nova-lite-v1:0` in Mumbai. Daily Nova Lite quotas were positive in Mumbai and Tokyo. A separate minimal global Nova 2 Lite prompt also worked. The app retained its APAC route.
 
 | Synthetic clip | End-to-end time | Review result |
 | --- | ---: | --- |
 | Rasoi | 14.4 s | The model omitted 500 g. After adding a numeric safeguard, a separate live replay of the same draft preserved 500 g and 1 cup. The misheard ingredient “baldeur” still needs correction. |
-| Bunaai | 17.3 s | K2 P2 was preserved. The local checker flagged seven repeats where six fit. |
 | Kahaani | 14.1 s | The model edited punctuation and retained all three source quotes and times. |
 
-Each API workflow used S3, Transcribe and Bedrock, checked non-editable fields, saved and reloaded the draft, and verified staging and job cleanup. A final audit found zero bucket objects. A separate synthetic red video frame was accepted with recipe text. This checks image transport and save behavior only. Gesture interpretation and model accuracy remain unverified. The first attempt returned an invalid knitting response. Model output can vary, so the app validates it and keeps the original draft available.
+Each API workflow used S3, Transcribe and Bedrock, checked non-editable fields, saved and reloaded the draft, and verified staging and job cleanup. A final audit found zero bucket objects. A separate synthetic red video frame was accepted with recipe text. This checks image transport and save behavior only. Gesture interpretation and model accuracy remain unverified. Model output can vary, so the app validates it and keeps the original draft available.
 
 ## Earlier transcription tests
 
-The test used synthetic English speech, a dedicated private S3 bucket in ap-south-1 and live Amazon Transcribe batch jobs. Two passes through the three editors and a follow-up HTTP check created seven jobs. No family media was used. The account reported active promotional credits eligible for both services. Final billing was not measured.
+The test used synthetic English speech, a dedicated private S3 bucket in ap-south-1 and live Amazon Transcribe batch jobs. Two passes through the editors and a follow-up HTTP check created seven jobs. No family media was used. The account reported active promotional credits eligible for both services. Final billing was not measured.
 
 | Second pass | Seconds | Observed output |
 |---|---:|---|
 | Rasoi | 10.6 | 500 g carrots, 1 cup milk and the golden brown cue. The synthetic voice's “butter” was misheard as “baldeur.” |
-| Bunaai | 12.4 | The parser interpreted “pearl 2” in a numbered knitting instruction as P2. Seven K2 P2 repeats need 28 stitches. Only 24 were available, so the checker suggested six. |
 | Kahaani | 10.0 | Three illustrated pages with source links at 0.04, 2.68 and 5.44 seconds. |
 
 Timings cover one run per editor from transcription request through saved draft verification. They include polling and cleanup. They are not a latency guarantee.

@@ -18,6 +18,10 @@ export async function renderBook(root,title){
   const meta=doc.createElement('meta')
   meta.setAttribute('charset','utf-8')
   doc.head.prepend(meta)
+  const policy=doc.createElement('meta')
+  policy.httpEquiv='Content-Security-Policy'
+  policy.content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"
+  doc.head.append(policy)
   const viewport=doc.createElement('meta')
   viewport.name='viewport'
   viewport.content='width=device-width, initial-scale=1'
@@ -30,7 +34,7 @@ export async function renderBook(root,title){
     small,b{font:15px system-ui}small{flex-shrink:0}b{font-weight:700}
     svg,img{display:block;width:100%;max-height:56vh;object-fit:contain}
     p{white-space:pre-wrap;font:clamp(19px,3vw,28px)/1.6 Georgia,serif}
-    @media print{section{margin:0;padding:0}section+section{break-before:page}p{font-size:15pt}}
+    @media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}svg,img{max-height:110mm;break-inside:avoid}section{margin:0;padding:0}section+section{break-before:page}p{font-size:15pt}}
   `
   doc.head.append(style)
   doc.body.append(content)

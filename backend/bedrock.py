@@ -2,14 +2,20 @@
 import json
 import os
 import re
+import logging
+from threading import Lock
+from hashlib import sha256
+from time import monotonic
+from uuid import UUID
 from typing import Literal, Optional
 
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
-from fastapi import HTTPException, Request
+from fastapi import BackgroundTasks, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from . import english_drafts, english_recipe, knitting, recipes, stories
+from . import art, english_drafts, english_recipe, recipes, stories
 from .trial import check_trial
 
 BASE_MODEL = 'amazon.nova-lite-v1:0'
@@ -39,10 +45,6 @@ TARGETS = {
     'recipe': ('Rasoi', recipes.Draft, 'steps', 'text',
                english_recipe.ENGLISH+' Rewrite each cooking instruction clearly. '
                'If there is a photo, describe only visible evidence in the review, never infer weights.'),
-    'pattern': ('Bunaai', knitting.Pattern, 'rows', 'stitches',
-                'Keep the input language. Normalize each row into a single repeat using only K1, P1, K2tog, SSK, YO, KFB '
-                'or K and P followed by counts. Keep unrecognized stitches unchanged. '
-                'Never add edge stitches or repeat counts to the notation.'),
     'story': (None, stories.Story, 'pages', 'body',
               'Keep the input language. Polish each page as a short family read-aloud in the original voice. '
               'Preserve facts and chronology. Do not invent characters, quotes or events.')
@@ -90,6 +92,23 @@ def install_bedrock(app, connect, cloud, frame_bytes):
     with connect() as db:
         db.execute('CREATE TABLE IF NOT EXISTS model_attempts(created TEXT DEFAULT CURRENT_TIMESTAMP)')
 
+        db.execute("""CREATE TABLE IF NOT EXISTS art_cache(
+            clip TEXT REFERENCES clips(id) ON DELETE CASCADE, cache_key TEXT,
+            plan TEXT NOT NULL, PRIMARY KEY (clip,cache_key))""")
+        db.execute("""CREATE TABLE IF NOT EXISTS model_usage(
+            created TEXT DEFAULT CURRENT_TIMESTAMP, operation TEXT, model TEXT,
+            input_tokens INTEGER, output_tokens INTEGER, estimated_usd REAL)""")
+
+    def log_usage(operation,model,usage):
+        incoming,outgoing=usage.get('inputTokens'),usage.get('outputTokens')
+        cost=None
+        if model==art.MODEL and incoming is not None and outgoing is not None:
+            cost=round((incoming*art.INPUT_RATE+outgoing*art.OUTPUT_RATE)/1_000_000,9)
+        with connect() as db:
+            db.execute("""INSERT INTO model_usage(operation,model,input_tokens,output_tokens,estimated_usd)
+                          VALUES(?,?,?,?,?)""",(operation,model,incoming,outgoing,cost))
+        return dict(inputTokens=incoming,outputTokens=outgoing,estimatedUSD=cost)
+
     def authorize(request,region):
         if request.headers.get('x-andaaz-action') != 'bedrock':
             raise HTTPException(403,'Confirm Bedrock processing first.')
@@ -98,7 +117,7 @@ def install_bedrock(app, connect, cloud, frame_bytes):
         if region != ROUTE['region']:
             raise HTTPException(409,'Bedrock destination changed. Reload and confirm the new region.')
 
-    def guarded(action):
+    def guarded(action,operation="review"):
         try:
             check_trial(cloud.session, display=False, bedrock=True)
             with connect() as db:
@@ -107,8 +126,13 @@ def install_bedrock(app, connect, cloud, frame_bytes):
                     raise HTTPException(429,'The local 40-request daily limit has been reached.')
                 db.execute('INSERT INTO model_attempts DEFAULT VALUES')
             runtime = cloud.session.client('bedrock-runtime', region_name=ROUTE['region'], config=Config(
-                connect_timeout=5, read_timeout=45, retries={'total_max_attempts':1}))
-            return action(runtime)
+                connect_timeout=5, read_timeout=110, retries={'total_max_attempts':1}))
+            class Metered:
+                def converse(self,**params):
+                    result=runtime.converse(**params)
+                    self.usage=log_usage(operation,params['modelId'],result.get('usage',{}))
+                    return result
+            return action(Metered())
         except RuntimeError as exc:
             raise HTTPException(409,str(exc)) from exc
         except (ClientError,BotoCoreError) as exc:
@@ -126,29 +150,115 @@ def install_bedrock(app, connect, cloud, frame_bytes):
             raise HTTPException(502,reason+' Your local draft is unchanged.',
                                 headers={'X-AWS-Request-Id':request_id}) from exc
 
+    def generate(uid,editor,data,region):
+        model = 'apac.amazon.nova-pro-v1:0' if region=='ap-south-1' else ROUTE['model']
+        if editor=='story':
+            return english_drafts.generate(lambda call: guarded(call,'story'),model,data.text)
+        lines,times=english_recipe.prepare(data.text)
+        translated=guarded(lambda runtime: english_recipe.translate(runtime, model, lines),'recipe')
+        return guarded(lambda runtime: english_recipe.generate(
+            runtime, model, data.text, lines, times, translated),'recipe')
+
+    # Short-lived results on this local, single-process server. Never overwrite a saved draft.
+    jobs={}
+    lock=Lock()
+
+    def expire():
+        for key,(_,_,result,created) in list(jobs.items()):
+            if result is not None and monotonic()-created>900:
+                del jobs[key]
+
+    # Serialize identical cache misses. Explicit page revisions always use a new job.
+    drawing_lock=Lock()
+
+    def illustrate(uid,data):
+        cache_key=sha256(data.model_dump_json().encode()).hexdigest()
+        with drawing_lock:
+            if not data.page:
+                with connect() as db:
+                    cached=db.execute('SELECT plan FROM art_cache WHERE clip=? AND cache_key=?',
+                                      (uid,cache_key)).fetchone()
+                if cached:
+                    return dict(artwork=art.Plan.model_validate_json(cached[0]).model_dump(),cached=True)
+            def request_art(runtime):
+                plan=art.draw(runtime,data)
+                return plan,runtime.usage
+            plan,usage=guarded(request_art,'redraw' if data.page else 'illustrate')
+            with connect() as db:
+                db.execute('INSERT OR REPLACE INTO art_cache VALUES(?,?,?)',
+                           (uid,cache_key,plan.model_dump_json()))
+            return dict(artwork=plan.model_dump(),usage=usage,cached=False)
+
+    def finish(key,editor,data,region):
+        try:
+            if editor=='illustrations':
+                result=JSONResponse(illustrate(key[0],data))
+            else:
+                draft=generate(key[0],editor,data,region)
+                result=JSONResponse(draft.model_dump(mode='json'))
+        except HTTPException as exc:
+            result=JSONResponse({'detail':exc.detail},status_code=exc.status_code,headers=exc.headers)
+        except Exception as exc:
+            logging.getLogger(__name__).error('Draft generation failed (%s)',type(exc).__name__)
+            result=JSONResponse({'detail':'Generation failed. Your source and saved draft are unchanged.'},status_code=500)
+        with lock:
+            jobs[key]=(editor,data,result,monotonic())
+
+    @app.get('/api/clips/{uid}/generation/{job}')
+    def status(uid: str,job: UUID):
+        with connect() as db:
+            exists=db.execute('SELECT 1 FROM active_clips WHERE id=?',(uid,)).fetchone()
+        with lock:
+            expire()
+            entry=jobs.get((uid,job))
+        if not exists or not entry:
+            raise HTTPException(404,'No active generation found. Your recording is still available in the library if saved.')
+        return entry[2] if entry[2] is not None else JSONResponse({'state':'pending'},status_code=202)
+
     @app.post('/api/clips/{uid}/english-{editor}')
-    def english(uid: str, editor: Literal['recipe','pattern','story'], data: recipes.Source,
-                region: str, request: Request):
+    def english(uid: str, editor: Literal['recipe','story'], data: recipes.Source,
+                region: str, request: Request, tasks: BackgroundTasks, job: Optional[UUID]=None):
         authorize(request,region)
         mode=TARGETS[editor][0]
         with connect() as db:
-            clip=db.execute("SELECT mode FROM clips WHERE id=?",(uid,)).fetchone()
+            clip=db.execute("SELECT mode FROM active_clips WHERE id=?",(uid,)).fetchone()
         if not clip or (mode and clip['mode']!=mode):
             raise HTTPException(404,'Recording not found for this editor.')
-        model = 'apac.amazon.nova-pro-v1:0' if region=='ap-south-1' else ROUTE['model']
-        if editor!='recipe':
-            return english_drafts.generate(guarded,model,editor,data.text)
-        lines,times=english_recipe.prepare(data.text)
-        translated=guarded(lambda runtime: english_recipe.translate(runtime, model, lines))
-        return guarded(lambda runtime: english_recipe.generate(
-            runtime, model, data.text, lines, times, translated))
+        if job is None:
+            return generate(uid,editor,data,region)
+        return enqueue(uid,job,editor,data,region,tasks)
+
+    @app.post('/api/clips/{uid}/illustrations')
+    def illustrations(uid: str, data: art.ArtRequest, region: str, request: Request,
+                      tasks: BackgroundTasks, job: Optional[UUID]=None):
+        authorize(request,region)
+        if region!='ap-south-1':
+            raise HTTPException(409,'Select Mumbai to generate illustrations.')
+        with connect() as db:
+            if not db.execute('SELECT 1 FROM active_clips WHERE id=?',(uid,)).fetchone():
+                raise HTTPException(404,'Story recording not found.')
+        if job is None:
+            return illustrate(uid,data)
+        return enqueue(uid,job,'illustrations',data,region,tasks)
+
+    def enqueue(uid,job,editor,data,region,tasks):
+        key=(uid,job)
+        with lock:
+            expire()
+            entry=jobs.get(key)
+            if entry is None:
+                jobs[key]=(editor,data,None,monotonic())
+                tasks.add_task(finish,key,editor,data,region)
+            elif entry[:2]!=(editor,data):
+                raise HTTPException(409,'This generation belongs to different source words.')
+        return JSONResponse({'state':'pending'},status_code=202)
 
     @app.post('/api/clips/{uid}/bedrock/{editor}')
-    def review(uid: str, editor: Literal['recipe','pattern','story'], data: Review, request: Request):
+    def review(uid: str, editor: Literal['recipe','story'], data: Review, request: Request):
         authorize(request,data.region)
         mode, schema, collection, field, instructions = TARGETS[editor]
         with connect() as db:
-            row = db.execute('SELECT mode,mime FROM clips WHERE id=?',(uid,)).fetchone()
+            row = db.execute('SELECT mode,mime FROM active_clips WHERE id=?',(uid,)).fetchone()
         if not row or (mode and row['mode']!=mode):
             raise HTTPException(404,'Recording not found for this editor.')
         try:
@@ -157,8 +267,6 @@ def install_bedrock(app, connect, cloud, frame_bytes):
             raise HTTPException(422,'Check your draft before requesting a review.') from exc
         entries = getattr(draft,collection)
         values = {'lines':[getattr(entry,field) for entry in entries]}
-        if editor=='pattern':
-            values['counts'] = [r['message'] for r in knitting.check(draft)]
         if not 1<=len(entries)<=30 or len(json.dumps(values,ensure_ascii=False))>4500:
             raise HTTPException(422,'Use a shorter draft with 1–30 entries and up to 4,500 characters.')
         photo=None
@@ -185,11 +293,7 @@ def install_bedrock(app, connect, cloud, frame_bytes):
                 english_recipe.check_language(proposal.review)
             except ValueError as exc:
                 raise HTTPException(502,'Bedrock returned an invalid English suggestion. Your recipe is unchanged.') from exc
-        checks = knitting.check(draft) if editor == 'pattern' else []
-        # A model may count edge stitches as working stitches. Keep local arithmetic authoritative.
         review = proposal.review
         if preserved:
             review = 'Kept original recipe steps with changed numbers (' + ', '.join(preserved) + '). Verify amounts and units before saving.'
-        if any(check['end'] is None for check in checks):
-            review = 'Check the highlighted row counts below before applying the suggested notation.'
-        return {'draft':draft, 'review':review, 'model':ROUTE['model'], 'checks':checks}
+        return {'draft':draft, 'review':review, 'model':ROUTE['model']}

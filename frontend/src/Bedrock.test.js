@@ -23,7 +23,7 @@ test('Bedrock preview needs confirmation and separate application',async t=>{
     assert.equal(JSON.parse(opts.body).region,'ap-northeast-1')
     assert.equal(opts.headers['X-Andaaz-Action'],'bedrock')
     assert.equal(JSON.parse(opts.body).frame,null)
-    return {ok:true,json:async()=>({draft:{steps:[{text:'Stir gently'}]},checks:[],review:'Verify'})}
+    return {ok:true,json:async()=>({draft:{steps:[{text:'Stir gently'}]},review:'Verify'})}
   }
   await act(async()=>root.render(React.createElement(Component,{
     route:{region:"ap-northeast-1",label:"Tokyo"},clip:{id:'sample',mime:'audio/wav'},editor:'recipe',draft,apply:v=>{applied=v}

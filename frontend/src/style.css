@@ -59,12 +59,3 @@ audio,video{width:100%;max-height:300px}
 .rasoi [role=alert]{position:sticky;bottom:0;margin:0;background:#ffe5cf;padding:12px}
 @media(min-width:761px){.recipeGrid>div:first-child{position:sticky;top:64px;align-self:start;max-height:76vh;overflow:auto}}
 @media(max-width:760px){.recipeGrid{grid-template-columns:1fr}.rasoi dialog{padding:0 12px 20px}.ingredient{flex-wrap:wrap}.ingredient input{flex:1;min-width:90px}}
-.clip .bunaai .cook{background:#654365}
-.bunaai b,.bunaai summary{color:#654365}
-.bunaai summary{cursor:pointer;margin:15px 0 8px}
-.bunaai fieldset{padding:0;margin:0;border:0;min-width:0}
-.bunaai .pair{display:grid;grid-template-columns:1.6fr 1fr;gap:10px}
-.bunaai .finish{margin-top:15px}
-.bunaai .fits,.bunaai .review{padding:10px;border-radius:8px}
-.bunaai .fits{background:#e8f3e8;color:#22523d}
-.bunaai .review{background:#fff0d2;color:#773e11}

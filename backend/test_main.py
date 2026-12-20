@@ -1,4 +1,6 @@
+from contextlib import closing
 import io
+import sqlite3
 import tempfile
 import unittest
 import wave
@@ -25,7 +27,7 @@ class LibraryTests(unittest.TestCase):
                                 files={'file': ('../../outside.wav', self.wav if content is None else content)})
 
     def test_roundtrip(self):
-        for mode in ('Rasoi', 'Bunaai', 'Kahaani'):
+        for mode in ('Rasoi', 'Kahaani'):
             response = self.save(mode)
             self.assertEqual(response.status_code, 201)
             url = '/api/clips/' + response.json()['id']
@@ -47,3 +49,14 @@ class LibraryTests(unittest.TestCase):
 
     def test_cross_site(self):
         self.assertEqual(self.client.get('/api/clips', headers={'Sec-Fetch-Site':'cross-site'}).status_code, 403)
+
+    def test_retired_entries_stay_private_and_intact(self):
+        uid=self.save().json()['id']
+        with closing(sqlite3.connect(self.path/'library.sqlite')) as db, db:
+            db.execute("UPDATE clips SET mode='Retired' WHERE id=?",(uid,))
+        base='/api/clips/'+uid
+        self.assertEqual(self.client.get('/api/clips').json(),[])
+        for route in ('','/story','/recipe'):
+            self.assertEqual(self.client.get(base+route).status_code,404)
+        self.assertEqual(self.client.delete(base).status_code,404)
+        self.assertEqual((self.path/uid).read_bytes(),self.wav)

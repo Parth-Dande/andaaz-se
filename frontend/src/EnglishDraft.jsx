@@ -1,3 +1,4 @@
+import {requestDraft} from './draftResponse.js'
 import React, {useState} from 'react'
 import {transcribeAWS} from './recipeFlow'
 
@@ -14,16 +15,15 @@ export function useEnglishDraft({clip,editor,bedrock,choice,api,onSaved,setText,
           await transcribeAWS(clip.id,language,!pending)
           source=(await api()).source
           setText(source)
+          if(!source.trim()) throw Error('No speech detected. Enter the source words to continue.')
+          return
         }finally{await onSaved()}
       }
       if(!source.trim()) throw Error('No speech detected. Enter the source words to continue.')
-      setProgress(editor==='pattern'?'Translating and writing your pattern…':'Translating and writing your storybook…')
-      const url='/api/clips/'+clip.id+'/english-'+editor+'?region='+encodeURIComponent(bedrock.region)
-      const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Andaaz-Action':'bedrock'},
-        body:JSON.stringify({text:source})})
-      const result=await response.json()
-      if(!response.ok) throw Error(typeof result.detail==='string'?result.detail:'Check the source length.')
-      apply(result)
+      setProgress('Translating and writing your storybook…')
+      const result=await requestDraft('/api/clips/'+clip.id,editor,bedrock.region,source)
+      setProgress('Illustrating all three pages…')
+      await apply(result)
     }finally{setProgress('')}
   }
   return {progress,language,setLanguage,generate}
@@ -38,10 +38,10 @@ export function EnglishDraft({flow,clip,bedrock,text,run,busy,existing,label}){
         <option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">English (India)</option>
         <option value="en-US">English (US)</option><option value="auto">Detect language</option>
       </select>}
-    <span>{audio?'AWS transcribes the audio. ':''}Bedrock ({bedrock.label}) translates the text and creates an English {label}. Two calls may incur charges.</span>
+    {audio?<span>Amazon Transcribe processes the recording. Review the words before generation. Charges may apply.</span>:<span>Bedrock ({bedrock.label}) translates the text and creates an English {label}. {bedrock.region==='ap-south-1'?'Three calls including illustrations':'Two calls'} may incur charges.</span>}
     <button className="cook" disabled={busy||(!text.trim()&&!audio)} onClick={()=>{
       if(existing&&!confirm('Replace current edits with a new English '+label+'?'))return
       run(()=>flow.generate(text))
-    }}>{existing?'Rebuild':'Create'} English {label}</button>
+    }}>{audio?'Transcribe audio':(existing?'Rebuild':'Create')+' English '+label}</button>
   </div>
 }

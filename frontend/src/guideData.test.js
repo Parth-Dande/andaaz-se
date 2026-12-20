@@ -16,9 +16,3 @@ test('step changes preserve ingredient and video evidence without exporting the 
   assert.doesNotMatch(html,/private transcript|<script>/)
   assert.ok(html.indexOf('Heat pan')<html.indexOf('Add ghee'))
 })
-test('pattern guides keep unresolved rows marked',()=>{
-  const guide=guideData({edges:0,rows:[{label:'R1',stitches:'K2',repeats:null}]},[{end:null,message:'Check count'}])
-  assert.equal(guide.instructions[0].body,'K2 × ?')
-  assert.equal(guide.instructions[0].note,'Check count')
-  assert.equal(guide.materials.at(-1)[1],0)
-})

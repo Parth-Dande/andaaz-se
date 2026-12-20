@@ -1,18 +1,16 @@
 import Story from './Story'
-import Pattern from './Pattern'
 import Recipe,{SpeechChoice} from './Recipe'
 import Recorder from './Recorder'
 import {Transcript} from './Transcript'
 import React, {useState, useEffect, useRef} from 'react'
 import {createRoot} from 'react-dom/client'
-import {CookingPot, Spool, BookOpen, Upload, Trash2, AudioLines, LockKeyhole, ArrowRight, Search, Check} from 'lucide-react'
+import {CookingPot, BookOpen, Upload, Trash2, AudioLines, LockKeyhole, ArrowRight, Search, Check} from 'lucide-react'
 import './style.css'
 import './library.css'
 import './studio.css'
 
 const kinds = [
   ['Rasoi','Recipe', CookingPot],
-  ['Bunaai','Knitting', Spool],
   ['Kahaani','Story', BookOpen]
 ]
 async function request(path='',options) {
@@ -41,7 +39,7 @@ function App(){
   const disabled=busy||recording
   const recipe=mode==='Rasoi'
   const choice=cloud.enabled?speechChoice:'en'
-  const product=recipe?'recipe':mode==='Bunaai'?'pattern':'storybook'
+  const product=recipe?'recipe':'storybook'
   const english=!!cloud.bedrock && (writing || choice!=='en')
   async function refresh(){setClips((await request('clips')).filter(c=>c.mime!=='text/plain'))}
   useEffect(()=>{
@@ -100,7 +98,7 @@ function App(){
             <button type="button" key={name} disabled={disabled} aria-pressed={mode===name} onClick={()=>choose(name)}>
               <Icon size={18}/>{label}
             </button>)}</div>
-          <h1>{recipe?'Make a recipe':mode==='Bunaai'?'Create a pattern':'Tell a story'}</h1>
+          <h1>{recipe?'Make a recipe':'Tell a story'}</h1>
           <p>{cloud.bedrock?'Speak naturally. Get an English '+product+'.':'Record, upload a file or write your notes.'}</p>
           {!recipe&&<input name="title" aria-label="Title" maxLength={80} placeholder="Title (optional)"/>}
           {writing?<textarea aria-label="Your notes" required maxLength={12000} value={notes} onChange={e=>setNotes(e.target.value)} rows="6" placeholder="Type or paste your notes"/>:<>
@@ -117,10 +115,10 @@ function App(){
             </button>}
             {!writing&&<button type="button" disabled={busy} onClick={()=>write(true)}>Type notes</button>}
           </div>}
-          {(recipe||cloud.bedrock)&&file&&!writing&&!recording&&<SpeechChoice product={product} value={choice} change={setSpeechChoice} cloud={cloud} disabled={disabled}/>}
-          {writing&&cloud.bedrock&&<span>Bedrock ({cloud.bedrock.label}) translates your notes and creates an English {product} in two calls. Charges may apply.</span>}
+          {file&&!writing&&!recording&&<SpeechChoice value={choice} change={setSpeechChoice} cloud={cloud} disabled={disabled}/>}
+          {writing&&cloud.bedrock&&<span>Bedrock ({cloud.bedrock.label}) translates your notes and creates an English {product} in {recipe||cloud.bedrock.region!=='ap-south-1'?'two calls':'three calls including illustrations'}. Charges may apply.</span>}
           {error && <p role="alert">{error}</p>}
-          {(writing||file)&&<button className="save" disabled={disabled||(writing?!notes.trim():!file)}>{busy?'Updating…':recipe?'Make recipe':english?'Create English '+product:'Save & open'} <ArrowRight size={18}/></button>}
+          {(writing||file)&&<button className="save" disabled={disabled||(writing?!notes.trim():!file)}>{busy?'Updating…':!writing?(cloud.enabled?'Transcribe audio':'Save & open'):recipe?'Make recipe':english?'Create English '+product:'Save & open'} <ArrowRight size={18}/></button>}
         </form>
         {clips.length>0 && <article>
           <h2>Library <small>{clips.length}</small></h2>
@@ -129,12 +127,11 @@ function App(){
           {clips.map(c=><div className="clip" id={c.id} hidden={!matches(c)} key={c.id}>
             <button aria-label={'Delete '+c.title} disabled={disabled} onClick={e=>change(e,c.id)}><Trash2 size={18}/></button>
             <b>{kinds.find(k=>k[0]===c.mode)?.[1]}</b><h3>{c.recipe_title||c.title}</h3>
-            <div className="savedList">{[['recipe_saved','Recipe'],['pattern_saved','Pattern'],['book_saved','Book']].map(([field,label])=>
+            <div className="savedList">{[['recipe_saved','Recipe'],['book_saved','Book']].map(([field,label])=>
               c[field]?<small key={field}><Check size={14}/>{label} saved</small>:null)}</div>
             {c.bytes>0 && React.createElement(c.mime.startsWith('video')?'video':'audio',{controls:true,preload:'metadata',src:'/api/clips/'+c.id})}
             {c.bytes>0 && (cloud.enabled||c.state) && c.mode!=='Rasoi' && <details><summary>Transcription details</summary><Transcript clip={c} cloud={cloud} refresh={refresh}/></details>}
             {c.mode==='Rasoi' && <Recipe clip={c} cloud={cloud} initialChoice={choice} bedrock={cloud.bedrock} onSaved={onSaved}/>}
-            {c.mode==='Bunaai' && <Pattern autoCreate={launch?.id===c.id&&launch.english} choice={launch?.choice||choice} clip={c} bedrock={cloud.bedrock} onSaved={onSaved}/>}
             {c.mode==='Kahaani'||c.book_saved?<Story autoCreate={c.mode==="Kahaani"&&launch?.id===c.id&&launch.english} choice={launch?.choice||choice} clip={c} bedrock={cloud.bedrock} onSaved={onSaved}/>:
               <details className="extra"><summary>More options</summary><Story autoCreate={c.mode==="Kahaani"&&launch?.id===c.id&&launch.english} choice={launch?.choice||choice} clip={c} bedrock={cloud.bedrock} onSaved={onSaved}/></details>}
           </div>)}

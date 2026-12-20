@@ -63,5 +63,5 @@ class RecipeTests(unittest.TestCase):
     def test_reject_invalid_input(self):
         base = self.upload(b'RIFF0000WAVE')
         self.assertEqual(self.client.post(base+'/recipe', json={'text':'   '}).status_code,422)
-        other = self.upload(b'RIFF0000WAVE','Bunaai')
+        other = self.upload(b'RIFF0000WAVE','Kahaani')
         self.assertEqual(self.client.get(other+'/recipe').status_code,404)

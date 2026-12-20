@@ -1,21 +1,13 @@
 """Local Rasoi drafts. All inferred fields are editable before saving."""
-import importlib.util
 import json
 import re
 import subprocess
-import sys
-from pathlib import Path
-from threading import Lock
-from typing import Literal, Optional
+from typing import Optional
 
 import imageio_ffmpeg
 from fastapi import HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
-from .cloud import audio
-
-MODEL = Path(__file__).resolve().parents[1] / '.models/ggml-base.bin'
-SPEECH_LOCK = Lock()
 INGREDIENTS = {
     'Black chickpeas': 'black chickpeas?|kala chana|kale chane|काले चने|काला चना',
     'Chickpeas': 'chickpeas?|chana|chane|चना|चने',
@@ -116,35 +108,6 @@ def extract(text):
     return dict(text=text, title=None, ingredients=list(found.values()), steps=steps)
 
 
-def speech_available():
-    return MODEL.is_file() and bool(importlib.util.find_spec('pywhispercpp')) and sys.version_info >= (3,10)
-
-
-def listen(path, language, knitting=False, story=False):
-    if not speech_available():
-        raise HTTPException(503, 'Install local Whisper or paste the transcript.')
-    import numpy as np
-    from pywhispercpp.model import Model
-    with SPEECH_LOCK:
-        samples = np.frombuffer(audio(path)[44:], dtype='<i2').astype(np.float32) / 32768
-        model = Model(str(MODEL), context_params={'use_gpu': False}, print_progress=False)
-        prompt = ('Knitting. Cast on stitches. Knit two, purl two. Edge stitches. Bind off.'
-                  if knitting else 'Cooking recipe. Grate, butter, ghee, milk, carrots, sugar.')
-        if story:
-            prompt = ''
-        segments = model.transcribe(samples, language=language, token_timestamps=True,
-                                    max_len=0 if language=='hi' else 1, split_on_word=True,
-                                    carry_initial_prompt=language=='hi',
-                                    initial_prompt=prompt if language=='en' else (
-                                        'नमस्ते, आज हम हिंदी में बात करेंगे।' if language=='hi' else ''))
-        words = [dict(start=s.t0/100, end=s.t1/100, text=s.text.strip()) for s in segments if s.text.strip()]
-    if not words:
-        raise HTTPException(422, 'No speech detected. Enter the instructions manually.')
-    if language == 'hi' and any(re.search('[؀-ۿ]', word['text']) for word in words):
-        raise HTTPException(422, 'Whisper returned a different script. Choose Hindi / Hinglish with AWS or enter the transcript manually.')
-    return timed_lines(words)
-
-
 def install_recipes(app, connect, folder):
     with connect() as db:
         db.execute('''CREATE TABLE IF NOT EXISTS recipes(
@@ -152,7 +115,7 @@ def install_recipes(app, connect, folder):
 
     def clip(uid):
         with connect() as db:
-            row = db.execute("SELECT mime FROM clips WHERE id=? AND mode='Rasoi'", (uid,)).fetchone()
+            row = db.execute("SELECT mime FROM active_clips WHERE id=? AND mode='Rasoi'", (uid,)).fetchone()
         if not row:
             raise HTTPException(404, 'Rasoi recording not found.')
         return row['mime']
@@ -168,12 +131,7 @@ def install_recipes(app, connect, folder):
             sample = db.execute('SELECT source FROM written_sources WHERE clip=?',(uid,)).fetchone()
         if not source and sample:
             source = sample[0]
-        return dict(draft=json.loads(row[0]) if row else None, source=source, speech=not sample and speech_available())
-
-    @app.post('/api/clips/{uid}/listen')
-    def transcribe(uid: str, language: Literal['en','hi','auto']='hi'):
-        clip(uid)
-        return {'text': listen(folder / uid, language)}
+        return dict(draft=json.loads(row[0]) if row else None, source=source, speech=False)
 
     @app.post('/api/clips/{uid}/recipe')
     def generate(uid: str, source: Source):
@@ -214,7 +172,7 @@ def install_recipes(app, connect, folder):
     @app.get('/api/clips/{uid}/frame')
     def frame(uid: str, at: float = Query(ge=0, le=86400)):
         with connect() as db:
-            row = db.execute('SELECT mime FROM clips WHERE id=?', (uid,)).fetchone()
+            row = db.execute('SELECT mime FROM active_clips WHERE id=?', (uid,)).fetchone()
         if not row or not row['mime'].startswith('video/'):
             raise HTTPException(404)
         cmd = [imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-v', 'error', '-protocol_whitelist',

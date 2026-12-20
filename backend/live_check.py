@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from .cloud import Cloud, REGION, audio
 from .trial import CONFIG, check_trial
 
-CASES = [('Rasoi', 'recipe'), ('Bunaai', 'pattern'), ('Kahaani', 'story')]
+CASES = [('Rasoi', 'recipe'), ('Kahaani', 'story')]
 
 
 def verify_cleanup(cloud, name):
@@ -60,14 +60,6 @@ def run_case(client, folder, cloud, mode, editor, content, bedrock=False):
             print('Synthetic test:', draft, flush=True)
         if editor=='recipe' and not draft['ingredients']:
             raise RuntimeError('No recipe ingredients recognized.')
-        if editor=='pattern':
-            if not draft['rows']:
-                raise RuntimeError('No pattern rows recognized.')
-            checks=client.post(endpoint+'/check',json=draft).raise_for_status().json()
-            if os.getenv('ANDAAZ_SHOW_SYNTHETIC')=='1':
-                print('Stitch validation:',checks,flush=True)
-            if any('manually' in check['message'] for check in checks):
-                raise RuntimeError('Unrecognized stitch in test clip.')
         if editor=='story' and len(draft['pages'])!=3:
             raise RuntimeError('Incomplete book.')
         assisted = False
@@ -78,8 +70,8 @@ def run_case(client, folder, cloud, mode, editor, content, bedrock=False):
                                  json={'draft':draft,'region':route['region']})
             if result.is_success:
                 proposal = result.json()
-                field = {'recipe':'steps','pattern':'rows','story':'pages'}[editor]
-                editable = {'recipe':'text','pattern':'stitches','story':'body'}[editor]
+                field = {'recipe':'steps','story':'pages'}[editor]
+                editable = {'recipe':'text','story':'body'}[editor]
                 proposed = proposal['draft']
                 if len(proposed[field]) != len(draft[field]):
                     raise RuntimeError('Bedrock changed the number of entries.')
@@ -109,7 +101,7 @@ def run_case(client, folder, cloud, mode, editor, content, bedrock=False):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('clips',nargs=3,metavar='SYNTHETIC_CLIP')
+    parser.add_argument('clips',nargs=len(CASES),metavar='SYNTHETIC_CLIP')
     parser.add_argument('--bedrock',action='store_true',help='Also submit each generated draft for live Bedrock review')
     args=parser.parse_args()
     clips=[audio(p) for p in args.clips]
@@ -130,7 +122,7 @@ def main():
         for (mode,editor),wav in zip(CASES,clips):
             reviewed.append(run_case(client,folder,cloud,mode,editor,wav,args.bedrock))
         if args.bedrock and not all(reviewed):
-            raise SystemExit(f'Bedrock verification incomplete: {sum(reviewed)}/3 reviews succeeded.')
+            raise SystemExit(f'Bedrock verification incomplete: {sum(reviewed)}/{len(CASES)} reviews succeeded.')
 
 
 if __name__=='__main__':

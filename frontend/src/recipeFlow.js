@@ -1,10 +1,10 @@
+import {readDraftResponse} from './draftResponse.js'
 // Called only from a recording's explicit Make recipe action.
 export async function transcribeAWS(id,language,start=true){
   const url='/api/clips/'+id
   async function post(path,options={}){
     const res=await fetch(url+path,{method:'POST',...options})
-    const data=await res.json()
-    if(!res.ok) throw Error(typeof data.detail==='string'?data.detail:'Unable to transcribe this recording.')
+    const data=await readDraftResponse(res)
     return data.state
   }
   let state=start?await post('/transcribe',{

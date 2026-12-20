@@ -44,18 +44,14 @@ class BedrockTests(unittest.TestCase):
 
     def test_editors(self):
         for mode,editor,collection,field in [('Rasoi','recipe','steps','text'),
-                                              ('Bunaai','pattern','rows','stitches'),
                                               ('Kahaani','story','pages','body')]:
             url,api,draft=self.sample(mode,editor)
             lines=[row[field] for row in draft[collection]]
-            lines[0]='K1 P3' if editor=='pattern' else ('Edited line 500 g' if editor=='recipe' else 'Edited line')
+            lines[0]=('Edited line 500 g' if editor=='recipe' else 'Edited line')
             self.runtime.converse.return_value=response(lines)
             result=self.client.post(api,json={'draft':draft},headers=HEADERS).raise_for_status().json()
             self.assertIsNone(self.client.get(url).json()['draft'])
             self.assertEqual(result['draft'][collection][0][field],lines[0])
-            if editor=='pattern':
-                self.assertIn('row counts',result['review'])
-                self.assertIn('Confirm 6',result['checks'][0]['message'])
             if editor=='story':
                 self.assertEqual(result['draft']['pages'][0]['quote'],draft['pages'][0]['quote'])
             self.assertEqual(result['draft']['text'],draft['text'])
@@ -154,6 +150,12 @@ class BedrockTests(unittest.TestCase):
 
     def recipe_responses(self,words,result):
         def call(**params):
+            if 'toolConfig' not in params:
+                text='\n'.join(f'[PAGE {i}]\n{word}' for i,word in enumerate(words,1))
+                if '[TITLE]' in params['system'][0]['text']:
+                    text='[TITLE] '+result['title']+'\n'+'\n'.join(
+                        f'[PAGE {i}] '+result[f'page{i}'] for i in range(1,4) if f'page{i}' in result)
+                return {'output':{'message':{'content':[{'text':text}]}}}
             name=params['toolConfig']['toolChoice']['tool']['name']
             data={'lines':words} if name=='translate' else result
             return {'output':{'message':{'content':[{'toolUse':{'name':name,'input':data}}]}}}
@@ -264,31 +266,22 @@ class BedrockTests(unittest.TestCase):
         response=self.client.post(url,headers=HEADERS,json={'text':text})
         self.assertEqual(self.guard.call_count,2)
         calls=self.runtime.converse.call_args_list
-        self.assertEqual([c.kwargs['toolConfig']['toolChoice']['tool']['name'] for c in calls],
-                         ['translate',editor])
+        if editor=='story':
+            self.assertIn('[PAGE 3]',calls[0].kwargs['messages'][0]['content'][0]['text'])
         for call in calls:
             self.assertEqual(call.kwargs['modelId'],'apac.amazon.nova-pro-v1:0')
-        second=json.loads(calls[-1].kwargs['messages'][0]['content'][0]['text'])
-        self.assertEqual([row['words'] for row in second],translated)
+        second=calls[-1].kwargs['messages'][0]['content'][0]['text']
+        if editor=='story':
+            self.assertEqual(second,'\n\n'.join(f'[PAGE {i}]\n{word}' for i,word in enumerate(translated,1)))
+        else:
+            self.assertEqual([row['words'] for row in json.loads(second)],translated)
         return base+editor,response
-
-    def test_english_knitting_round_trip(self):
-        text='[0] छब्बीस फंदे डालें।\n[5] दो सीधे दो उल्टे छह बार।'
-        result={'cast_on':26,'edges':2,'yarn':'wool','rows':[
-            {'label':'Row 1','source':2,'stitches':'K2 P2','repeats':6,'start':999}]}
-        url,response=self.generate_draft('pattern','Bunaai',text,
-            ['Cast on 26 stitches including two edge stitches.','Knit two purl two six times.'],result)
-        draft=response.raise_for_status().json()
-        self.assertEqual(draft['rows'][0]['start'],5)
-        self.assertEqual(draft['text'],text)
-        self.assertEqual(self.client.put(url,json=draft).json()[0]['end'],26)
-        self.assertEqual(self.client.get(url).json()['draft'],draft)
 
     def test_english_companion_story_sources(self):
         text='[1] बर्फ गिरी।\n[5] चाय बनी।\n[8] तारे दिखे।'
         result={'title':'Winter','page1':'Snow fell.','page2':'Tea was ready.',
                 'page3':'Stars came out.','quote':'invented','start':999}
-        url,response=self.generate_draft('story','Bunaai',text,
+        url,response=self.generate_draft('story','Rasoi',text,
             ['Snow fell.','Tea was ready.','Stars appeared.'],result)
         draft=response.raise_for_status().json()
         self.assertEqual([page['start'] for page in draft['pages']],[1,5,8])
@@ -297,20 +290,36 @@ class BedrockTests(unittest.TestCase):
         self.client.put(url,json=draft).raise_for_status()
         self.assertEqual(self.client.get(url).json()['draft'],draft)
 
-    def test_reject_incomplete_book(self):
+    def test_recover_incomplete_edit_from_translation(self):
         url,response=self.generate_draft('story','Kahaani','One. Two. Three.',
             ['One.','Two.','Three.'],{'title':'Numbers','page1':'One. Two. Three.'})
-        self.assertEqual(response.status_code,502)
+        self.assertEqual([p['body'] for p in response.raise_for_status().json()['pages']],['One.','Two.','Three.'])
         self.assertIsNone(self.client.get(url).json()['draft'])
 
-    def test_pattern_wrong_mode_and_untranslated_source(self):
+    def test_recipe_wrong_mode_and_untranslated_source(self):
         url,_,_=self.sample('Kahaani','story')
         base=url.removesuffix('story')+'english-'
         def make(editor):
             return self.client.post(base+editor+'?region=ap-south-1',headers=HEADERS,
                                     json={'text':'One. Two. Three.'})
-        self.assertEqual(make('pattern').status_code,404)
+        self.assertEqual(make('recipe').status_code,404)
         self.guard.assert_not_called()
         self.recipe_responses(['एक','दो','तीन'],{})
         self.assertEqual(make('story').status_code,502)
         self.assertEqual(self.guard.call_count,1)
+
+    def test_background_story_recovery(self):
+        url,_,_=self.sample('Kahaani','story')
+        base=url.removesuffix('story')
+        job='e553b50e-7f8c-4c49-9b82-569c710c6155'
+        endpoint=base+'english-story?region=ap-south-1&job='+job
+        self.recipe_responses(['One.','Two.','Three.'],{'title':'Numbers',
+                              'page1':'One.','page2':'Two.','page3':'Three.'})
+        for i in range(2):
+            r=self.client.post(endpoint,headers=HEADERS,json={'text':'One. Two. Three.'})
+            self.assertEqual(r.status_code,202)
+            result=self.client.get(base+'generation/'+job).raise_for_status().json()
+            self.assertEqual(result['title'],'Numbers')
+        self.assertEqual(self.guard.call_count,2)
+        self.assertEqual(self.client.post(endpoint,headers=HEADERS,json={'text':'Changed'}).status_code,409)
+        self.assertIsNone(self.client.get(url).json()['draft'])

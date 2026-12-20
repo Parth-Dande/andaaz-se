@@ -4,8 +4,8 @@ import {guideData,guideHTML} from './guideData.js'
 import {downloadHTML} from './bookExport'
 import './guide.css'
 
-export default function Guide({clip,draft,checks,disabled,player}){
-  const guide=guideData(draft,checks)
+export default function Guide({clip,draft,disabled,player}){
+  const guide=guideData(draft)
   const modal=useRef()
   const [index,select]=useState(0)
   const step=guide.instructions[index]
@@ -33,7 +33,7 @@ export default function Guide({clip,draft,checks,disabled,player}){
   return <div className="guide">
     <div className="tools">
       <button disabled={disabled||!guide.instructions.length} onClick={()=>{navigate(0);modal.current.showModal();window.speechSynthesis?.getVoices()}}>
-        {draft.steps?'Cook along':'Follow rows'}
+        Cook along
       </button>
       <button disabled={disabled} onClick={()=>downloadHTML(guideHTML(clip.title,guide),guide.category+'.html')}>Download HTML</button>
       <button disabled={disabled} onClick={()=>{print(true);requestAnimationFrame(()=>requestAnimationFrame(()=>{window.print();print(false)}))}}>Print / PDF</button>

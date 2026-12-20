@@ -6,26 +6,27 @@ from typing import Literal, Optional
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from .recipes import STAMP, Source, listen, speech_available, timed_lines
+from .art import Plan
+from .recipes import STAMP, Source, timed_lines
 
 
 class Page(BaseModel):
     body: str = Field(min_length=1, max_length=4000)
     quote: str = Field(min_length=1, max_length=240)
     start: Optional[float] = Field(None, ge=0, le=86400)
-    scene: Literal['snow', 'tea', 'stars', 'yarn', 'frame']
+    scene: Literal['snow', 'tea', 'stars', 'frame', 'custom']
     frame: Optional[float] = Field(None, ge=0, le=86400)
     fictional: bool = False
 
 
 class Story(Source):
+    artwork: Optional[Plan] = None
     title: str = Field(min_length=1, max_length=100)
     pages: list[Page] = Field(min_length=3, max_length=3)
 
 
 def choose_scene(body, index):
     for name, pattern in [('tea', r'\b(?:tea|chai|milk|cook|kitchen|halwa|cups?)\b|चाय|दूध|हलवा'),
-                          ('yarn', r'knit|scarf|wool|sweater|ऊन|स्वेटर'),
                           ('stars', r'night|moon|stars?|evening|रात|तारे|शाम'),
                           ('snow', r'snow|winter|morning|बर्फ|सर्दी|सुबह')]:
         if re.search(pattern, body, re.I):
@@ -78,7 +79,7 @@ def install_stories(app, connect, folder):
 
     def clip(uid):
         with connect() as db:
-            row = db.execute('SELECT title,mime FROM clips WHERE id=?', (uid,)).fetchone()
+            row = db.execute('SELECT title,mime FROM active_clips WHERE id=?', (uid,)).fetchone()
         if not row:
             raise HTTPException(404, 'Recording not found.')
         return row
@@ -91,22 +92,31 @@ def install_stories(app, connect, folder):
             job = db.execute('SELECT result FROM jobs WHERE clip=?',(uid,)).fetchone()
             source = timed_lines(json.loads(job[0])['words']) if job and job[0] else ''
             if not row and not source:
-                for query in ('SELECT draft FROM recipes WHERE clip=?', 'SELECT draft FROM patterns WHERE clip=?'):
-                    other = db.execute(query,(uid,)).fetchone()
-                    if other:
-                        source = json.loads(other[0])['text']
-                        break
+                other=db.execute('SELECT draft FROM recipes WHERE clip=?',(uid,)).fetchone()
+                if other:
+                    source=json.loads(other[0])['text']
         with connect() as db:
             sample = db.execute('SELECT source FROM written_sources WHERE clip=?',(uid,)).fetchone()
         if not source and sample:
             source = sample[0]
-        return dict(draft=json.loads(row[0]) if row else None,
-                    speech=not sample and speech_available(), source=source)
-
-    @app.post('/api/clips/{uid}/story/listen')
-    def hear(uid: str, language: Literal['en','hi','auto']='en'):
-        clip(uid)
-        return {'text':listen(folder / uid,language,story=True)}
+        draft=json.loads(row[0]) if row else None
+        if draft:
+            available=set()
+            if draft.get('artwork') is not None:
+                try:
+                    plan=Plan.model_validate(draft['artwork'])
+                    draft['artwork']=plan.model_dump()
+                    available={s.page for s in plan.scenes}
+                except ValueError:
+                    draft['artwork']=None
+            # Older books may refer to an illustration no longer in the gallery.
+            for i,page in enumerate(draft['pages']):
+                if page['scene']=='custom' and i+1 in available:
+                    continue
+                if page['scene'] not in ('snow','tea','stars','frame'):
+                    page['scene']=choose_scene(page['body'],i)
+        return dict(draft=draft,
+                    speech=False, source=source)
 
     @app.post('/api/clips/{uid}/story')
     def create(uid: str, source: Source):
@@ -118,7 +128,10 @@ def install_stories(app, connect, folder):
         original = generate(story.text, recording['title'])
         if not story.title.strip() or any(not page.body.strip() for page in story.pages):
             raise HTTPException(422, 'Enter a title and text for every page.')
-        for page, source in zip(story.pages, original.pages):
+        available={s.page for s in story.artwork.scenes} if story.artwork else set()
+        for i,(page, source) in enumerate(zip(story.pages, original.pages),1):
+            if page.scene=='custom' and i not in available:
+                raise HTTPException(422,'Choose an available illustration for this page.')
             if (page.quote, page.start) != (source.quote, source.start):
                 raise HTTPException(422, 'Rebuild the book to update its source references.')
             if page.scene == 'frame' and (page.frame is None or not recording['mime'].startswith('video/')):
