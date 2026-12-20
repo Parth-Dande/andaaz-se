@@ -3,6 +3,7 @@ import json
 import os
 import re
 import logging
+from datetime import datetime, timezone
 from threading import Lock
 from hashlib import sha256
 from time import monotonic
@@ -15,7 +16,7 @@ from fastapi import BackgroundTasks, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from . import art, english_drafts, english_recipe, recipes, stories
+from . import art, demo_budget, english_drafts, english_recipe, recipes, stories
 from .trial import check_trial
 
 BASE_MODEL = 'amazon.nova-lite-v1:0'
@@ -89,6 +90,7 @@ def suggest(runtime, instructions, values, image=None):
 
 
 def install_bedrock(app, connect, cloud, frame_bytes):
+    daily_limit=40
     with connect() as db:
         db.execute('CREATE TABLE IF NOT EXISTS model_attempts(created TEXT DEFAULT CURRENT_TIMESTAMP)')
 
@@ -117,13 +119,27 @@ def install_bedrock(app, connect, cloud, frame_bytes):
         if region != ROUTE['region']:
             raise HTTPException(409,'Bedrock destination changed. Reload and confirm the new region.')
 
-    def guarded(action,operation="review"):
+    def check_capacity(db,needed):
+        # Requests expire individually. A translation without room for editing wastes credits.
+        rows=db.execute("""SELECT datetime(created,'+1 day','+1 second') FROM model_attempts
+                           WHERE created >= datetime('now','-1 day') ORDER BY created""").fetchall()
+        remaining=daily_limit-len(rows)
+        if remaining<needed:
+            expiry=datetime.fromisoformat(rows[needed-remaining-1][0]).replace(tzinfo=timezone.utc)
+            retry=expiry.astimezone().strftime('%d %b %Y at %H:%M:%S %Z')
+            raise HTTPException(429,
+                f'Local Bedrock limit reached ({len(rows)}/{daily_limit} attempts in 24 hours). '
+                f'This step needs {needed} request(s). Try again on {retry}.')
+
+    def guarded(action,operation="review",slot="revision"):
         try:
             check_trial(cloud.session, display=False, bedrock=True)
             with connect() as db:
                 db.execute('BEGIN IMMEDIATE')
-                if db.execute("SELECT count(*) FROM model_attempts WHERE created >= datetime('now','-1 day')").fetchone()[0]>=40:
-                    raise HTTPException(429,'The local 40-request daily limit has been reached.')
+                if app.state.four_runs:
+                    demo_budget.reserve(db,slot)
+                else:
+                    check_capacity(db,1)
                 db.execute('INSERT INTO model_attempts DEFAULT VALUES')
             runtime = cloud.session.client('bedrock-runtime', region_name=ROUTE['region'], config=Config(
                 connect_timeout=5, read_timeout=110, retries={'total_max_attempts':1}))
@@ -151,13 +167,19 @@ def install_bedrock(app, connect, cloud, frame_bytes):
                                 headers={'X-AWS-Request-Id':request_id}) from exc
 
     def generate(uid,editor,data,region):
+        if not app.state.four_runs:
+            with connect() as db:
+                check_capacity(db,2)
+        slots=iter(('draft','edit'))
+        def stage(call):
+            return guarded(call,editor,next(slots))
         model = 'apac.amazon.nova-pro-v1:0' if region=='ap-south-1' else ROUTE['model']
         if editor=='story':
-            return english_drafts.generate(lambda call: guarded(call,'story'),model,data.text)
+            return english_drafts.generate(stage,model,data.text)
         lines,times=english_recipe.prepare(data.text)
-        translated=guarded(lambda runtime: english_recipe.translate(runtime, model, lines),'recipe')
-        return guarded(lambda runtime: english_recipe.generate(
-            runtime, model, data.text, lines, times, translated),'recipe')
+        translated=stage(lambda runtime: english_recipe.translate(runtime, model, lines))
+        return stage(lambda runtime: english_recipe.generate(
+            runtime, model, data.text, lines, times, translated))
 
     # Short-lived results on this local, single-process server. Never overwrite a saved draft.
     jobs={}
@@ -183,7 +205,8 @@ def install_bedrock(app, connect, cloud, frame_bytes):
             def request_art(runtime):
                 plan=art.draw(runtime,data)
                 return plan,runtime.usage
-            plan,usage=guarded(request_art,'redraw' if data.page else 'illustrate')
+            plan,usage=guarded(request_art,'redraw' if data.page else 'illustrate',
+                               'revision' if data.page else 'illustrate')
             with connect() as db:
                 db.execute('INSERT OR REPLACE INTO art_cache VALUES(?,?,?)',
                            (uid,cache_key,plan.model_dump_json()))

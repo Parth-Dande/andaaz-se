@@ -146,3 +146,57 @@ class IllustrationTests(unittest.TestCase):
     def test_custom_scene_requires_plan(self):
         self.book['pages'][0]['scene']='custom'
         self.assertEqual(self.client.put(self.base+'/story',json=self.book).status_code,422)
+
+    @patch.dict('os.environ', {'ANDAAZ_FOUR_RUNS':'1'})
+    def test_demo_long_story_and_persistent_allowance(self):
+        client=TestClient(create_app(self.folder,self.cloud))
+        db=sqlite3.connect(self.folder/'library.sqlite')
+        self.addCleanup(db.close)
+        with db:
+            db.executemany('INSERT INTO model_attempts DEFAULT VALUES',[()]*40)
+        text='\n'.join(f'[{i*36}] '+('एक दिन रीना और उसकी दादी नदी किनारे गए। '*5) for i in range(6))
+        lines='\n'.join(f'[PAGE {i}] Reena and Grandma walked to the river.' for i in range(1,7))
+        plan=drawing()
+        for i,kind in enumerate(['moon','flower','bird'],4):
+            scene=drawing()['scenes'][0]
+            scene['page']=i
+            scene['objects'][0]['kind']=kind
+            plan['scenes'].append(scene)
+        def answer(**kwargs):
+            prompt=kwargs['system'][0]['text']
+            if 'illustrator' in prompt:
+                return reply(plan)
+            self.assertIn('[PAGE 6]',kwargs['messages'][0]['content'][0]['text'])
+            return {'output':{'message':{'content':[{'text':('[TITLE] Reena\n' if '[TITLE]' in prompt else '')+lines}]}}}
+        self.runtime.converse.side_effect=answer
+        def make():
+            return client.post(self.base+'/english-story?region=ap-south-1',json={'text':text},headers=HEADERS)
+        book=make().raise_for_status().json()
+        self.assertEqual([p['start'] for p in book['pages']],[0,36,72,108,144,180])
+        body={'pages':[p['body'] for p in book['pages']]}
+        book['artwork']=client.post(self.url,json=body,headers=HEADERS).raise_for_status().json()['artwork']
+        self.assertEqual(len(book['artwork']['scenes']),6)
+        for page in book['pages']:
+            page['scene']='custom'
+        client.put(self.base+'/story',json=book).raise_for_status()
+        client=TestClient(create_app(self.folder,self.cloud))
+        self.assertEqual(client.get(self.base+'/story').json()['draft'],book)
+        self.assertEqual(client.get('/api/demo-budget').json(),dict(audio=4,draft=3,edit=3,illustrate=3,revision=3))
+        for _ in range(3):
+            make().raise_for_status()
+        self.assertEqual(make().status_code,429)
+        self.assertEqual(self.runtime.converse.call_count,9)
+        self.assertEqual(client.get('/api/demo-budget').json()['illustrate'],3)
+
+    @patch.dict('os.environ', {'ANDAAZ_FOUR_RUNS':'1'})
+    def test_demo_audio_allowance(self):
+        client=TestClient(create_app(self.folder,self.cloud))
+        with patch('backend.jobs.audio',return_value=b'audio'), patch.object(self.cloud,'preflight'), patch.object(self.cloud,'start') as start:
+            for i in range(5):
+                uid=client.post('/api/clips',data={'mode':'Kahaani','title':'Story'},
+                    files={'file':('sample.wav',b'RIFF0000WAVE')}).raise_for_status().json()['id']
+                result=client.post('/api/clips/'+uid+'/transcribe',data={'language':'hi-IN'},
+                                   headers={'X-Andaaz-Action':'transcribe'})
+                self.assertEqual(result.status_code,200 if i<4 else 429)
+            self.assertEqual(start.call_count,4)
+        self.assertEqual(client.get('/api/demo-budget').json()['draft'],4)

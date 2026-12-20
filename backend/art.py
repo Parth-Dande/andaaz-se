@@ -15,7 +15,7 @@ Color = Annotated[str, Field(pattern=r'^#[0-9a-fA-F]{6}$')]
 Description = Annotated[str, Field(min_length=1, max_length=500, pattern=r'^[^<>]+$')]
 X = Annotated[int, Field(ge=0, le=800, strict=True)]
 Y = Annotated[int, Field(ge=0, le=600, strict=True)]
-PageNo = Annotated[int, Field(ge=1, le=3, strict=True)]
+PageNo = Annotated[int, Field(ge=1, le=6, strict=True)]
 
 
 class Strict(BaseModel):
@@ -91,7 +91,7 @@ class Scene(Strict):
 class Plan(Strict):
     environment: Description
     cast: list[Character] = Field(max_length=6)
-    scenes: list[Scene] = Field(min_length=1,max_length=3)
+    scenes: list[Scene] = Field(min_length=1,max_length=6)
 
     @model_validator(mode='after')
     def references(self):
@@ -109,13 +109,17 @@ class Plan(Strict):
 
 
 class ArtRequest(Strict):
-    pages: list[Annotated[str,Field(min_length=1,max_length=4000)]]=Field(min_length=3,max_length=3)
+    pages: list[Annotated[str,Field(min_length=1,max_length=4000)]]=Field(min_length=3,max_length=6)
     page: PageNo | None = None
     current: Plan | None = None
     changes: str = Field(default='',max_length=200)
 
     @model_validator(mode='after')
     def scoped(self):
+        if len(self.pages) not in (3,6) or (self.page and self.page>len(self.pages)):
+            raise ValueError('Check the page count')
+        if self.current and any(s.page>len(self.pages) for s in self.current.scenes):
+            raise ValueError('Unknown page')
         if not self.page and (self.changes or self.current):
             raise ValueError('Changes require a page number')
         return self
@@ -128,7 +132,13 @@ layered cut paper shapes. Depict the specific action, time and key objects of ea
 appearance and wardrobe identical. First write a specific one-sentence environment describing
 the recurring setting and palette of THIS story. Include each mentioned prop on each relevant page,
 even when repeated. Use the points arrays to draw any object outside the named vocabulary.
-Do not copy example values. Vary the camera distance and positions naturally across scenes. Use provided cast verbatim if supplied. Describe only what is drawn.
+Choose one decisive visible moment per page. Establish place in an opening wide view, then
+alternate intimate character views and wider action scenes. Give each spread a clear focal
+point with breathing room. Stage the main prop beside the acting hand and show reactions
+through gesture and facing direction. Carry the same distinctive prop colors across pages.
+Anchor the final composition in the actual ending. Do not add events, floating symbols or
+unrelated decorations. Return exactly one scene per supplied page number, including page 6
+if present. Keep JSON compact. Do not copy example values. Vary the camera distance and positions naturally across scenes. Use provided cast verbatim if supplied. Describe only what is drawn.
 Schema (all colors #RRGGBB, all coordinates integers):
 {"environment":"shared palette and setting","cast":[{"name":"name","look":"bob","skin":"#BF8052",
 "hair":"#382330","coat":"#DB633F","accent":"#FFDF96"}],"scenes":[{"page":1,"description":"one sentence",
@@ -164,7 +174,7 @@ def draw(runtime,request):
     response=runtime.converse(modelId=MODEL,system=[{'text':PROMPT}],
         messages=[{'role':'user','content':[{'text':json.dumps(data,ensure_ascii=False)}]}],
         inferenceConfig={'temperature':0.35 if request.page else 0.1,
-                         'maxTokens':2400 if request.page else 4400})
+                         'maxTokens':2400 if request.page else (6000 if len(pages)==6 else 4400)})
     try:
         text=''.join(p.get('text','') for p in response['output']['message']['content']).strip()
         text=re.sub(r'^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$','',text)

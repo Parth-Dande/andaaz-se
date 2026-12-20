@@ -22,7 +22,7 @@ export function useEnglishDraft({clip,editor,bedrock,choice,api,onSaved,setText,
       if(!source.trim()) throw Error('No speech detected. Enter the source words to continue.')
       setProgress('Translating and writing your storybook…')
       const result=await requestDraft('/api/clips/'+clip.id,editor,bedrock.region,source)
-      setProgress('Illustrating all three pages…')
+      setProgress('Preparing the storybook…')
       await apply(result)
     }finally{setProgress('')}
   }

@@ -1,3 +1,4 @@
+import {usageChanged} from './draftResponse.js'
 import React,{useState} from 'react'
 
 const fields={recipe:['steps','text'],story:['pages','body']}
@@ -22,7 +23,7 @@ export default function Bedrock({route,clip,editor,draft,apply,player,disabled})
       const data=await res.json()
       if(!res.ok)throw Error(typeof data.detail==='string'?data.detail:'Review unavailable. Check your draft.')
       setProposal({...data,original:draft})
-    }catch(e){report(e.message)}finally{setBusy(false)}
+    }catch(e){report(e.message)}finally{setBusy(false);usageChanged()}
   }
   return <section className="awsReview">
     <b>Amazon Bedrock · Nova Lite · {route.label}</b>

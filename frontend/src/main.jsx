@@ -21,6 +21,20 @@ async function request(path='',options) {
   }
   return res.status===204 ? null : res.json()
 }
+function DemoBudget(){
+  const [left,setLeft]=useState(null)
+  useEffect(()=>{
+    const refresh=()=>request('demo-budget').then(setLeft).catch(()=>setLeft(null))
+    refresh()
+    window.addEventListener('demo-usage',refresh)
+    window.addEventListener('focus',refresh)
+    return ()=>{window.removeEventListener('demo-usage',refresh);window.removeEventListener('focus',refresh)}
+  },[])
+  return left&&<small role="status" className="demoBudget">
+    {left.draft===1?'Final draft remaining':left.draft+' of 4 drafts left'} · {left.audio} transcriptions · {left.illustrate} illustration sets · {left.revision} revisions left
+  </small>
+}
+
 function App(){
   const [cloud,setCloud]=useState({enabled:false})
   const [speechChoice,setSpeechChoice]=useState('hi-IN')
@@ -91,6 +105,7 @@ function App(){
   const onSaved=()=>refresh().catch(e=>report(e.message))
   return <>
     <header className="brand"><strong><AudioLines/> Andaaz <i>Se</i></strong><small><LockKeyhole size={15}/> {cloud.enabled?'AWS enabled':'Offline'}</small></header>
+    {cloud.fourRuns&&<DemoBudget/>}
     <main className="studio">
       <div className="workspace">
         <form onSubmit={e=>change(e)}>

@@ -4,7 +4,7 @@ A family archive for winter recipes and stories. Built for Winter Hacks 2026.
 
 Turn a recording or written notes into a **Rasoi** recipe or a **Kahaani** illustrated storybook. Save drafts locally and export them for family members.
 
-[How to run](#how-to-run) · [Copy the AI startup prompt](#ai-startup-prompt) · [What passed](#tested) · [What still needs testing](#still-to-test)
+[How to run](#how-to-run) · [Four-run demo](#three-rehearsals-and-a-final-story) · [Copy the AI startup prompt](#ai-startup-prompt) · [What passed](#tested) · [What still needs testing](#still-to-test)
 
 ## How to run
 
@@ -57,6 +57,11 @@ scripts/start-trial.sh on port 8147. It checks credits and may create a
 private staging bucket. Keep the checks enabled. Do not upload recordings,
 run paid inference or print credentials or account identifiers during startup.
 
+If I specifically request the four-run AWS demo, start the server with
+ANDAAZ_FOUR_RUNS=1 scripts/start-trial.sh instead. Check that /api/cloud
+reports fourRuns=true and read /api/demo-budget. Report remaining counts.
+Never reset counters or spend a rehearsal when checking startup.
+
 Verify that the home page loads and GET /api/cloud on the same port
 reports the requested mode. For AWS, also check that bedrock is configured.
 Open the working URL in my browser, leave the server running and tell me
@@ -76,15 +81,39 @@ scripts/start-trial.sh
 
 Open [http://127.0.0.1:8147](http://127.0.0.1:8147). The launcher checks credits and can create a private staging bucket. Usage can incur charges. Run one mode at a time when sharing the same library.
 
-**English drafts** — The Mumbai configuration uses two guarded calls to Amazon Nova Pro via APAC. The first translates the transcript. The second edits that English text into a recipe or three-page storybook. In Mumbai, a new story also requests all three illustrations in one additional call. All calls count toward the local 40-call limit per rolling day. Original words remain available for editing. Recipe playback links are omitted when translation changes the segment count. Story quotes and times come from the original passages. Other configured regions use Nova Lite.
+**English drafts** — The Mumbai configuration uses two guarded calls to Amazon Nova Pro via APAC. The first translates the transcript. The second edits that English text into a recipe or three- or six-page storybook. In Mumbai, a new story also requests all page illustrations in one additional call. Normal mode counts all attempts, including failures, toward a local limit of 40 calls in a rolling 24-hour window. The app checks for two slots before translation and shows the earliest local retry time when blocked. Illustration generation checks its own slot after the text is ready. Original words remain available for editing. Recipe playback links are omitted when translation changes the segment count. Story quotes and times come from the original passages. Other configured regions use Nova Lite.
 
 **Optional review** uses Nova Lite for both collections. Choose **Suggest edits with Bedrock**, confirm processing, inspect the proposal and apply or discard it. Save separately. See [AWS setup and model access](docs/aws.md#optional-bedrock-review).
+
+## Three rehearsals and a final story
+
+After [AWS setup](docs/aws.md#trial-workflow), start the Mumbai demo from the repository root. Stop any other server using the same library first.
+
+```sh
+ANDAAZ_FOUR_RUNS=1 scripts/start-trial.sh
+```
+
+Open [Andaaz Se](http://127.0.0.1:8147) and select **Story**. The header shows the remaining allowances. If the counter is missing after switching modes, save your work and refresh the page.
+
+| Action | Allowance for the whole demo |
+| --- | --- |
+| Transcribe a recording | 4 attempts. Typed notes skip this step. |
+| Create or rebuild an English draft | 4 translations and 4 editing passes shared by recipes and stories |
+| Illustrate a whole book | 4 requests, one per uncached book regardless of page count |
+| Redraw one page or request a Bedrock review | 3 requests shared across both actions |
+
+**Keep the last transcription, draft and illustration set for the final recording.** The app counts attempts, including failed requests. Restarting preserves the counters. Opening a saved book or downloading it uses no allowance. To change one image, use **Regenerate illustration** on that page and save the book again.
+
+The [four-run estimate](docs/aws.md#four-run-mode) is about $0.50 for four four-minute recordings, four illustrated books and three redraws under the documented assumptions. S3, taxes and earlier activity are separate. The $10 target is a planning budget. AWS charges can vary.
+
+English stories get six pages when the transcript has 180 or more words, or at least 60 words and a timestamp at or beyond two minutes. Short and local books keep three pages. For a 3–4 minute narration, tell six connected moments, pausing between them. Name the characters, describe a recurring object and close with a concrete image or action.
 
 ## Tested
 
 | Check | Result |
 | --- | --- |
-| Automated suite | `scripts/check-offline.sh` passed 53 backend tests, 11 frontend tests and the production build. AWS responses are simulated in this suite. |
+| Automated suite | `scripts/check-offline.sh` passed 56 backend tests, 12 frontend tests and the production build. AWS responses are simulated in this suite. |
+| Six-page demo · simulated | Verified transcript timing, generation, save and reopen, HTML export, persistent counters and rejection of a fifth draft. Verified the counter in the running browser without a paid generation. |
 | Recipe · live Nova Pro | A saved two-minute Hindi transcript produced a five-step English recipe. It kept both ghee additions, optional sugar in the method and the final two-minute roast. |
 | Story · live Nova Pro | Synthetic Hindi notes produced an English title and three illustrated pages. The original Hindi quotes and timestamps survived saving and reopening. |
 | Custom art | A synthetic English recording passed S3, Transcribe, review, Nova Pro, illustrated export and reopening. Hinglish notes passed. Hindi art passed local replay after a hairstyle correction. See [run details](FINAL.md#verification). |
@@ -94,6 +123,7 @@ Open [http://127.0.0.1:8147](http://127.0.0.1:8147). The launcher checks credits
 
 The highest priority is checking the complete recording flow on real devices. Use consented clips and an approved AWS budget.
 
+- [ ] **Six-page rehearsal** — Use one approved 3–4 minute recording. Check all six illustrations against the narration, compare character appearance across pages and verify the ending in HTML and PDF.
 - [ ] **Recipe and Story** — Record or upload fresh audio for each. Confirm that Transcribe completes, staging data is cleaned up, and the app waits for transcript review before creating the English draft. Save, reload and compare with the recording.
 - [ ] **Language and accuracy** — Try spoken English, mixed Hindi and English, and another supported language. Check names, recipe quantities and page order. Include repeated amounts and pauses between numbers and units.
 - [ ] **Mobile and desktop** — Check microphone permission, progress, source correction, rebuilding and replay. Confirm that merged segments do not produce misleading playback links.
@@ -123,11 +153,11 @@ Select **Type notes** for a new entry in any collection. Notes work without a re
 
 Choose **Story**. The library title is optional. Record, upload or use **Type notes**. In AWS mode, choose a spoken language and select **Transcribe audio**. Review and correct the transcript before choosing the creation button. Typed notes skip transcription.
 
-- **Create English storybook** translates three passages and writes an English title and three pages. Expand the page source to compare original words and timestamps. Select an illustration or a video frame, then choose **Save book**. **More options** on a recipe entry opens its companion book.
+- **Create English storybook** translates the reviewed text and writes an English title and three or six pages. Expand the page source to compare original words and timestamps. Select an illustration or a video frame, then choose **Save book**. **More options** on a recipe entry opens its companion book.
 
 ### Custom illustrations
 
-In AWS mode via Mumbai, **Create English storybook** automatically illustrates all three pages. Nova Pro designs the cast and setting together, then places the characters and props in each scene. React draws each validated plan as an 800 × 600 SVG. Watch the progress message and review each page against its source.
+In AWS mode via Mumbai, **Create English storybook** automatically illustrates every page. Nova Pro designs the cast and setting together, then places the characters and props in each scene. React draws each validated plan as an 800 × 600 SVG. Watch the progress message and review each page against its source.
 
 - To revise one page, enter up to 200 characters in **Illustration changes** and press **Regenerate illustration**. Each revision uses one paid request. Choose **Save book** to keep the result.
 - For older drafts, use **Illustrate all pages** or **Illustrate this page**. If a drawing fails, the text remains editable. Use the illustration selector or a video frame instead. Offline books use local art.
@@ -184,7 +214,7 @@ Example transcript
 | 1 • Complete | Local library with React, FastAPI and SQLite | Upload to both collections, reload, seek and delete |
 | 2 • Live S3 and Transcribe verified | Private S3 and Transcribe | Check credit balance and service access, transcribe one consented short clip and replay a timestamp. Show job errors and clean up cloud copies. |
 | 3 • Local implementation | Rasoi with Amazon Transcribe, local extraction, FFmpeg and two-stage Bedrock generation | Match “thoda sa” to nearby frames, keep unknown amounts blank and save a confirmed correction in the recipe. |
-| 4 • Local implementation | Kahaani with Nova Pro SVG art, local illustrations and frame selection | Turn one recording into three illustrated pages with traceable quotes, selected frames and print export. |
+| 4 • Local implementation | Kahaani with Nova Pro SVG art, local illustrations and frame selection | Turn one recording into illustrated pages with traceable quotes, selected frames and print export. |
 | 5 | Demo and submission | Test with a new user, show real AWS processing, verify public links and submit a video under three minutes with a writeup. |
 
 ## Credits

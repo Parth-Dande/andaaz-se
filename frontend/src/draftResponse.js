@@ -15,6 +15,14 @@ export async function requestDraft(base,editor,region,text){
 }
 
 export async function requestJob(base,route,region,body){
+  try{return await submitJob(base,route,region,body)}finally{usageChanged()}
+}
+
+export function usageChanged(){
+  if(typeof window!=='undefined')window.dispatchEvent(new window.Event('demo-usage'))
+}
+
+async function submitJob(base,route,region,body){
   const job=crypto.randomUUID()
   const url=base+'/'+route+'?region='+encodeURIComponent(region)+'&job='+job
   let response

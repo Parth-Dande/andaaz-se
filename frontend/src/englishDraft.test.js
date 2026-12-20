@@ -5,8 +5,8 @@ import {JSDOM} from 'jsdom'
 import {renderBook} from './bookExport.js'
 import {createServer} from 'vite'
 
-for(const [editor,audio] of [['story',true],['story',false]]){
-  test((audio?'review audio before creating ':'notes create ')+editor+' with no extra AWS calls on reopen',async t=>{
+for(const [editor,audio,long] of [['story',true,false],['story',false,false],['story',false,true]]){
+  test((long?'six pages ':'')+(audio?'review audio before creating ':'notes create ')+editor+' with no extra AWS calls on reopen',async t=>{
     const {window}=new JSDOM('<div id="root"></div>',{url:'http://localhost/'})
     Object.assign(globalThis,{window,document:window.document,FormData:window.FormData,IS_REACT_ACT_ENVIRONMENT:true})
     window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
@@ -14,6 +14,8 @@ for(const [editor,audio] of [['story',true],['story',false]]){
     const server=await createServer({server:{middlewareMode:true,ws:false,hmr:false,watch:null},optimizeDeps:{noDiscovery:true}})
     t.after(()=>server.close())
     const text='बर्फ गिरी। चाय बनी। तारे दिखे।'
+    const passages=['Snow fell.','Tea was served.','Stars appeared.']
+    if(long)passages.push('A bird flew.','It sang.','Dawn came.')
     const clips=[],actions=[]
     globalThis.fetch=async(url,opts={})=>{
       const reply=data=>({ok:true,json:async()=>data})
@@ -33,18 +35,18 @@ for(const [editor,audio] of [['story',true],['story',false]]){
         actions.push('art')
         assert.equal(opts.headers['X-Andaaz-Action'],'bedrock')
         const request=JSON.parse(opts.body)
-        assert.deepEqual(request.pages,['Snow fell.','Tea was served.','Stars appeared.'])
+        assert.deepEqual(request.pages,passages)
         if(audio)return {ok:false,status:502,json:async()=>({detail:'Invalid drawing.'})}
         return reply({artwork:{environment:'winter',cast:[],scenes:request.pages.map((description,i)=>({
           page:i+1,description,light:i===2?'night':'day',place:'snow',sky:'#abcdef',ground:'#ffeedd',
-          objects:[{kind:['snowman','cup','star'][i],x:300,y:350,w:100,h:100,color:'#eda438'}],
+          objects:[{kind:['snowman','cup','star','bird','tree','sun'][i],x:300,y:350,w:100,h:100,color:'#eda438'}],
           actors:[],paths:[]}))}})
       }
       if(url.endsWith('/'+editor))return reply({source:audio&&!clips[0].state?'':text})
       if(url.split('&job=')[0].endsWith('/english-'+editor+'?region=ap-south-1')){
         actions.push(opts.headers['X-Andaaz-Action'])
         assert.equal(JSON.parse(opts.body).text,text)
-        return reply({text,title:'Winter',pages:['Snow fell.','Tea was served.','Stars appeared.'].map(body=>({body,scene:'snow',quote:'source',fictional:false}))})
+        return reply({text,title:'Winter',pages:passages.map(body=>({body,scene:'snow',quote:'source',fictional:false}))})
       }
       throw Error(url)
     }
@@ -78,11 +80,11 @@ for(const [editor,audio] of [['story',true],['story',false]]){
     }else{
       const root=document.querySelector('.printBook')
       const drawings=root.querySelectorAll('svg[viewBox="0 0 800 600"]')
-      assert.equal(drawings.length,3)
-      assert.deepEqual([...drawings].map(d=>d.getAttribute('aria-label')),['Snow fell.','Tea was served.','Stars appeared.'])
+      assert.equal(drawings.length,passages.length)
+      assert.deepEqual([...drawings].map(d=>d.getAttribute('aria-label')),passages)
       const html=await renderBook(root,'Winter')
       const doc=new JSDOM(html).window.document
-      assert.equal(doc.querySelectorAll('section svg').length,3)
+      assert.equal(doc.querySelectorAll('section svg').length,passages.length)
       assert.equal(doc.querySelectorAll('script,image,foreignObject,iframe,use,audio,video').length,0)
       for(const element of doc.querySelectorAll('[fill^="url"]')){
         const id=element.getAttribute('fill').slice(5,-1)

@@ -22,7 +22,7 @@ class Page(BaseModel):
 class Story(Source):
     artwork: Optional[Plan] = None
     title: str = Field(min_length=1, max_length=100)
-    pages: list[Page] = Field(min_length=3, max_length=3)
+    pages: list[Page] = Field(min_length=3, max_length=6)
 
 
 def choose_scene(body, index):
@@ -31,10 +31,10 @@ def choose_scene(body, index):
                           ('snow', r'snow|winter|morning|बर्फ|सर्दी|सुबह')]:
         if re.search(pattern, body, re.I):
             return name
-    return ('snow', 'tea', 'stars')[index]
+    return ('snow', 'tea', 'stars')[index%3]
 
 
-def generate(text, title):
+def generate(text, title, count=3):
     parts = []
     last = 0
     for line in text.splitlines():
@@ -51,8 +51,13 @@ def generate(text, title):
                 parts.append((phrase.strip(), time))
     if not parts:
         raise HTTPException(422, 'Enter a memory before creating the book.')
+    if count is None:
+        words=sum(len(phrase.split()) for phrase,_ in parts)
+        count=6 if words>=180 or (last>=120 and words>=60) else 3
+    if count not in (3,6):
+        raise HTTPException(422, 'A book must contain three or six pages.')
     # Split short narratives at word boundaries without adding invented details.
-    while len(parts) < 3:
+    while len(parts) < count:
         i = max(range(len(parts)), key=lambda n: len(parts[n][0].split()))
         phrase, time = parts[i]
         spaces = list(re.finditer(r'\s+', phrase))
@@ -61,8 +66,18 @@ def generate(text, title):
         cut = spaces[len(spaces)//2]
         parts[i:i+1] = [(phrase[:cut.start()], time), (phrase[cut.end():], time)]
     pages = []
-    for i in range(3):
-        section = parts[round(i*len(parts)/3):round((i+1)*len(parts)/3)]
+    # Keep the original three-page boundaries for saved books. Balance longer
+    # books by word count while keeping each recorded phrase and time intact.
+    cuts=[round(i*len(parts)/count) for i in range(count+1)]
+    if count==6:
+        offsets=[0]
+        for phrase,_ in parts:
+            offsets.append(offsets[-1]+len(phrase.split()))
+        for i in range(1,count):
+            options=range(cuts[i-1]+1,len(parts)-(count-i)+1)
+            cuts[i]=min(options,key=lambda n:abs(offsets[n]-offsets[-1]*i/count))
+    for i in range(count):
+        section = parts[cuts[i]:cuts[i+1]]
         body = ' '.join(s for s, _ in section)
         if len(body) > 4000:
             raise HTTPException(422, 'Shorten the transcript or split long passages into lines.')
@@ -125,7 +140,9 @@ def install_stories(app, connect, folder):
     @app.put('/api/clips/{uid}/story')
     def save(uid: str, story: Story):
         recording = clip(uid)
-        original = generate(story.text, recording['title'])
+        original = generate(story.text, recording['title'],len(story.pages))
+        if story.artwork and any(s.page>len(story.pages) for s in story.artwork.scenes):
+            raise HTTPException(422,'An illustration refers to a missing page.')
         if not story.title.strip() or any(not page.body.strip() for page in story.pages):
             raise HTTPException(422, 'Enter a title and text for every page.')
         available={s.page for s in story.artwork.scenes} if story.artwork else set()

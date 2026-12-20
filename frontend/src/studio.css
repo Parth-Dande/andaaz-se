@@ -43,3 +43,4 @@ body{background:#f8f6f0;color:#203e36}
 .studio .recipeResult .guide{margin-top:12px}
 @media(max-width:780px){.workspace{grid-template-columns:1fr;gap:22px}.studio{width:92%}.brand strong{font-size:21px}.studio .tabs button{font-size:13px;gap:4px}}
 @media(max-width:400px){.studio .tabs svg{display:none}}
+.demoBudget{display:block;text-align:center;padding:9px 14px;background:#e5eee7;color:#174b40;line-height:1.5}

@@ -14,7 +14,7 @@ export function Sheet({book,index,base}){
   const page=book.pages[index]
   const art=book.artwork?.scenes.find(s=>s.page===index+1)
   return <section className="folio">
-    <div className="folioTop"><b>{book.title}</b><small>0{index+1} / 03</small></div>
+    <div className="folioTop"><b>{book.title}</b><small>0{index+1} / 0{book.pages.length}</small></div>
     {art&&page.scene==='custom'?<StoryArt plan={book.artwork} scene={art}/>:page.scene==='frame'?<img src={base+'/frame?at='+page.frame} alt="Selected video frame"/>:<Illustration scene={page.scene}/>}
     <p dir="auto">{page.body}</p>
     <small>{page.fictional?'Fictional retelling':'Family memory'} · {page.start!=null?'Source '+page.start+'s':'From the transcript'}</small>
@@ -40,7 +40,7 @@ export default function Story({clip,onSaved,bedrock,autoCreate,choice}){
   const [drawing,setDrawing]=useState('')
   const custom=book?.artwork?.scenes.find(s=>s.page===index+1)
   async function draw(draft,onePage=false){
-    setDrawing(onePage?'Drawing page '+(index+1)+'…':'Illustrating all three pages…')
+    setDrawing(onePage?'Drawing page '+(index+1)+'…':'Illustrating '+draft.pages.length+' pages…')
     setArtStatus('')
     try{
       const payload={pages:draft.pages.map(p=>p.body)}
@@ -125,7 +125,7 @@ export default function Story({clip,onSaved,bedrock,autoCreate,choice}){
           <EnglishDraft flow={flow} clip={clip} bedrock={bedrock} text={text} run={run} busy={busy}
             existing={book} label="storybook"/>
           <button disabled={!text.trim()} className="cook" onClick={()=>{
-            if(book && !confirm('Rebuild all three pages? This replaces the current page edits and illustrations.')) return
+            if(book && !confirm('Rebuild as three local pages? This replaces the current page edits and illustrations.')) return
             run(async()=>{update(await api('','POST',{text}));select(0);setArtStatus('');setChanges('')})
           }}>{bedrock?'Build locally':book?'Rebuild from transcript':'Create three pages'}</button>
           </details>
@@ -140,7 +140,7 @@ export default function Story({clip,onSaved,bedrock,autoCreate,choice}){
           </details>}
         </div>
         <div>
-          {!book?<><Illustration scene="snow"/><h3>Three pages in their own words</h3><p>Turn a memory into a book, choose an illustration for each page and print a family copy.</p></>:<>
+          {!book?<><Illustration scene="snow"/><h3>{bedrock?'An illustrated story in their own words':'Three pages in their own words'}</h3><p>{bedrock?'Longer stories get six pages. Short stories get three. Review each scene before printing.':'Turn a memory into a book, choose an illustration for each page and print a family copy.'}</p></>:<>
             <label>Book title<input value={book.title} maxLength={100} onChange={e=>update({...book,title:e.target.value})}/></label>
             <div className="tools">{book.pages.map((_,i)=><button key={i} aria-pressed={index===i} onClick={()=>{select(i);setChanges('')}}>Page {i+1}</button>)}</div>
             {drawing&&<div className="artProgress" role="status"><progress aria-label="Illustration progress"/>{drawing}</div>}
