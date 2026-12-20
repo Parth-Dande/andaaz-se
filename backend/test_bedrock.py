@@ -29,6 +29,9 @@ class BedrockTests(unittest.TestCase):
         self.folder=Path(temp.name)
         self.cloud=Cloud('example',trial=True)
         self.cloud.session=Mock()
+        self.cloud.owner='000000000000'
+        self.cloud.preflight=Mock()
+        self.cloud.s3=Mock()
         self.runtime=self.cloud.session.client.return_value
         self.client=TestClient(create_app(self.folder,self.cloud))
         guard=patch('backend.bedrock.check_trial')

@@ -1,10 +1,54 @@
 # Andaaz Se
 
-A family archive for winter recipes and stories. Built for Winter Hacks 2026.
+**Keep the voice behind a winter recipe or family story.** A student away from home can replay the moment Dadi says *thoda sa*, check the amount with her and cook from an English recipe. A family can turn a spoken memory into a book and listen together.
 
-Turn a recording or written notes into a **Rasoi** recipe or a **Kahaani** illustrated storybook. Save drafts locally and export them for family members.
+[Open the interactive demo](https://parth-dande.github.io/andaaz-se/) · [Watch the walkthrough (2:56)](https://parth-dande.github.io/andaaz-se/video/aws-hackathon.mp4) · [Winter Hacks writeup](docs/submission.md)
 
-[How to run](#how-to-run) · [AWS budget](#aws-budget) · [Copy the AI startup prompt](#ai-startup-prompt) · [What passed](#tested) · [What still needs testing](#still-to-test)
+[![Half Built Bridge — click to watch the narrated project walkthrough](frontend/public/bridge/1.jpg)](https://parth-dande.github.io/andaaz-se/video/aws-hackathon.mp4)
+
+## Try it in 90 seconds
+
+1. Open **Half Built Bridge** and press play. Follow six illustrated scenes in English alongside the original Hindi and English narration.
+2. Jump to page five to hear the flood, then page six to hear Kaka's response. The page controls seek the recording.
+3. Close the reader and choose **Connect AWS** to set up your own editor. The public reader bundles the approved recording and six supplied illustrations. Anyone with the link can access those files.
+
+The [walkthrough MP4](frontend/public/video/aws-hackathon.mp4) shows the recording, transcript review, story generation and export. Playback runs at 1.15×. Explanatory cards replace private desktop and account views.
+
+## What you can make
+
+| Collection | Input and review | Result |
+| --- | --- | --- |
+| **Rasoi** | Record, upload or type a cooking lesson. Correct the transcript, replay a cue or pin a video frame. | An English recipe with ingredients, cooking cues, editable amounts, cook-along mode and HTML or PDF export. |
+| **Kahaani** | Review the narration, edit page text and compare it with the original quotes. | A three- or six-page book with illustrations, replay links and standalone HTML or print export. |
+
+For a first offline recipe, enter “Grate 500 g carrots. Cook in ghee until fragrant. Add 1 cup milk.” Check the missing ghee quantity before saving.
+
+## How AWS fits
+
+```mermaid
+flowchart LR
+    A[Recording] --> B[FFmpeg audio]
+    B --> C[Private S3 staging]
+    C --> D[Amazon Transcribe]
+    D --> E[Review words and times]
+    F[Typed notes] --> E
+    E --> G[Bedrock · Nova Pro translation]
+    G --> H[English recipe or story]
+    H --> I[React editor and illustrations]
+    I --> J[SQLite and offline export]
+    I --> K[Private S3 story backup]
+```
+
+| Service or tool | Role in the app | Implementation |
+| --- | --- | --- |
+| [Amazon S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html) | Private encrypted staging under `jobs/`, cleanup after transcription and durable story snapshots under `stories/`. | [Cloud](backend/cloud.py) · [Backups](backend/story_backup.py) |
+| [Amazon Transcribe](https://docs.aws.amazon.com/transcribe/latest/dg/how-input.html) | Batch speech recognition, Hindi or English selection, language detection and word timestamps for replay. | [Jobs](backend/jobs.py) |
+| [Amazon Bedrock Converse](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html) and [Amazon Nova](https://docs.aws.amazon.com/nova/latest/userguide/what-is-nova.html) | Nova Pro via Mumbai translates the reviewed text and edits it in a second pass. Nova Lite supports optional review, including a selected recipe frame. | [Bedrock](backend/bedrock.py) · [Recipes](backend/english_recipe.py) · [Stories](backend/english_drafts.py) |
+| Bedrock tool use | Nova Pro describes a story cover or finished dish. Validated shapes become SVG in React. Optional redraws use page or step context. | [Drawing schema](backend/art.py) · [Story art](frontend/src/StoryArt.jsx) · [Recipe art](frontend/src/CookingArt.jsx) |
+| [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html), [Boto3](https://boto3.amazonaws.com/v1/documentation/api/latest/index.html) and AWS STS | Named local profiles, SDK requests and account ownership checks. | [Launcher](scripts/start-trial.sh) |
+| [AWS Free Tier](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html) and AWS Billing | Check plan state and eligible promotional credits before cloud use. | [Credit check](backend/trial.py) · [Budget](backend/budget.py) |
+
+Each project starts with fresh model instructions. **Half Built Bridge** uses a dedicated six-scene layout and supplied artwork. New original books use one generated cover and local art for later pages. Each optional custom picture can trigger one recovery request if Nova rejects its tool output. Saved books reopen locally.
 
 ## How to run
 
@@ -27,189 +71,71 @@ Run `scripts/check-offline.sh` for backend tests, frontend tests and a productio
 
 [AI handoff and verification](FINAL.md#prompt-for-the-next-ai-session) · [Demo checklist](docs/demo.md) · [Test evidence](docs/live-results.md)
 
-## AI startup prompt
+## Connect your own AWS account
 
-Copy this into a coding assistant with terminal access. Leave the first line as written for a local run. To use the cloud features, change it to “Run Andaaz Se in AWS mode using my configured profile” and specify your profile name.
+Use the **Connect AWS** button for the short guide. Complete these steps on your own computer. Your browser never needs an access key. The public demo works independently of AWS.
 
-```text
-Run Andaaz Se in offline mode and open the running app in my browser.
+### A. Prepare your account
 
-Use the existing checkout if present. Otherwise clone
-https://github.com/Parth-Dande/andaaz-se.git and enter the andaaz-se folder.
-Read README.md and FINAL.md. Preserve local work, recordings and saved drafts.
-Check for an existing app on ports 8146 and 8147 before launching anything.
-Reuse a healthy instance in the requested mode. Run only one mode per library.
+Complete [How to run](#how-to-run), then stop the offline launcher with Ctrl+C. Install a current [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html). Check the [required permissions and eligible credits](docs/aws.md#trial-workflow) with your administrator. The launcher checks for an active plan and at least USD 1 in eligible credits. Mumbai uses Amazon S3, Amazon Transcribe and Amazon Bedrock with the APAC Nova Pro profile. Usage can incur charges.
 
-On macOS or Linux, check for Python 3.13, Node.js 22.12+ and npm.
-Reuse .venv313 or .venv if configured. For a fresh checkout run
-  python3.13 -m venv .venv
-  .venv/bin/python -m pip install -r backend/requirements.txt
-  (cd frontend && npm ci)
+### B. Sign in from your terminal
 
-Run scripts/check-offline.sh once and report any failures.
-For offline mode run scripts/start-offline.sh on port 8146.
-Typed English notes work without downloading a speech model.
-
-Only if I requested AWS mode, read docs/aws.md, use my named AWS CLI profile
-by exporting AWS_PROFILE with the supplied name and AWS_REGION=ap-south-1.
-Check authentication privately with aws sts get-caller-identity. Run
-scripts/start-trial.sh on port 8147. It checks credits and may create a
-private staging bucket. Keep the checks enabled. Do not upload recordings,
-run paid inference or print credentials or account identifiers during startup.
-
-Check /api/budget for remaining local headroom in AWS mode.
-Preserve the SQLite spending history and keep the $10 guard enabled.
-
-Verify that the home page loads and GET /api/cloud on the same port
-reports the requested mode. For AWS, also check that bedrock is configured.
-Open the working URL in my browser, leave the server running and tell me
-the URL, active mode, test result and how to stop it. If blocked, report
-the failing step and the smallest action needed to resolve it.
-```
-
-## Optional AWS mode
-
-After local installation, follow the [AWS setup and permissions guide](docs/aws.md#trial-workflow). With AWS CLI v2 and a configured profile, run
+Use a named profile you control. The example uses `my-story-app`. Sign in using the AWS browser window and confirm the account privately. [AWS CLI sign-in instructions](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html).
 
 ```sh
-export AWS_PROFILE=andaaz-se AWS_REGION=ap-south-1
-aws sts get-caller-identity
+export AWS_PROFILE=my-story-app AWS_REGION=ap-south-1
+aws login --profile "$AWS_PROFILE" --region "$AWS_REGION"
+aws sts get-caller-identity --profile "$AWS_PROFILE"
+```
+
+For an existing IAM Identity Center profile, set `AWS_PROFILE` to its name and use `aws sso login --profile "$AWS_PROFILE"` instead of `aws login`. Keep tokens, keys, profiles and account output private. Never put credentials in browser fields, frontend environment variables or Git.
+
+### C. Start and verify
+
+In the same terminal, from the repository root, run
+
+```sh
 scripts/start-trial.sh
 ```
 
-Open [http://127.0.0.1:8147](http://127.0.0.1:8147). The launcher checks credits and can create a private staging bucket. Usage can incur charges. Run one mode at a time when sharing the same library.
+Open [the local AWS app](http://127.0.0.1:8147) and look for **AWS enabled**. The first launch may create a private S3 bucket and save its region, owner and name in the ignored `.data/aws-local.json`. Use a separate local checkout and library for each user. If sign-in expires, repeat B. If the credit check fails, run `scripts/start-offline.sh` to use the library locally.
 
-**English drafts** — The Mumbai configuration uses two guarded calls to Amazon Nova Pro via APAC. The first translates the transcript. The second edits that English text into a recipe or three- or six-page storybook. In Mumbai, new recipes and stories also request one cover using the complete edited work. Each model call starts with fresh instructions and only this project’s context. No separate reset call is needed. The app checks available budget before generating. Original words remain available for editing. Recipe playback links are omitted when translation changes the segment count. Story quotes and times come from the original passages. Other configured regions use Nova Lite.
+To disconnect, stop the server with Ctrl+C. For an AWS CLI login, run `aws logout --profile "$AWS_PROFILE"`, then `unset AWS_PROFILE AWS_REGION`. Start the offline launcher. S3 backups persist in the account until the owner removes them.
 
-**Optional review** uses Nova Lite for both collections. Choose **Suggest edits with Bedrock**, confirm processing, inspect the proposal and apply or discard it. Save separately. See [AWS setup and model access](docs/aws.md#optional-bedrock-review).
+**Private S3 backups** — Books first saved in AWS mode get an encrypted JSON backup under `stories/<clip-id>.json` in the configured S3 bucket. The library shows backup status. **Save book** updates the same object or retries a pending backup. The local library retains recordings, reviewed transcripts and source quotes. Backups include the finished pages, times, artwork instructions and scene references, with embedded JPEGs for bridge scenes. Video frames require the original recording. Removing a local book keeps the S3 copy. Existing books and books first saved offline stay local.
+
+
+## AI startup prompt
+
+The same prompt appears under **Connect AWS → Set up with an AI assistant**. Copy it into a coding assistant with terminal access.
+
+```text
+Help me run and verify Andaaz Se, a React and FastAPI app for turning family recordings into English recipes and illustrated storybooks. Work in a terminal on my computer. Use the current checkout or clone https://github.com/Parth-Dande/andaaz-se.git into a new directory. Read README.md, FINAL.md and docs/aws.md. Preserve user changes, recordings, SQLite history and the local spending ledger.
+
+1. Check Git, Python 3.13 with venv, Node.js 22.12+ and npm. On macOS or Linux, create .venv with python3.13 -m venv .venv if needed. Reuse .venv313 when present. Install backend/requirements.txt with that environment's python -m pip install -r backend/requirements.txt. Run npm ci inside frontend. Run scripts/check-offline.sh from the repository root, diagnose failures and report the actual result.
+
+2. Start scripts/start-offline.sh on 127.0.0.1:8146. Check /api/cloud reports disabled. Open /#demo, check all six Half Built Bridge pages, voice playback, seeking and page navigation. Try a synthetic English recipe in Type notes, save, reopen and verify HTML export. Use an isolated ANDAAZ_DATA folder for test content. Stop only servers you started before switching modes.
+
+3. Ask whether I want AWS processing and which named AWS CLI profile I own. If I choose local mode, leave the offline editor running. Never ask for keys, tokens or passwords in chat. Keep credentials, account IDs and bucket names out of logs, Git and browser code. If I choose AWS, check AWS CLI v2, set AWS_PROFILE to my chosen profile and AWS_REGION=ap-south-1. Have me complete AWS browser sign-in privately via aws login --profile "$AWS_PROFILE" --region "$AWS_REGION" or aws sso login for an existing Identity Center profile. Verify identity privately. Explain S3 provisioning, retention and possible charges before launching. Preserve the credit checks and local $10 ledger.
+
+4. After authorization run scripts/start-trial.sh, verify /api/cloud and /api/budget on 127.0.0.1:8147 and open the editor. If permissions or credits fail, explain the specific blocker and restore offline mode. For approved synthetic testing, transcribe once, review the words, then use Nova Pro to translate and structure the book or recipe. Check timestamps, quantities, save and reopen, S3 backup status and staging cleanup. Reopening should make zero inference calls. Use the bundled art for Half Built Bridge. Other projects use one generated cover with optional individual redraws. Preserve draft data on any error. Avoid repeated paid calls.
+
+5. For a public demo build run npm run build:demo in frontend. Verify demo-dist includes the six images, narration and walkthrough, works at a project subpath, and makes no editor API requests. Publish only these static files when I explicitly request deployment. Keep the FastAPI server private. Report the URLs, active mode, checks performed, costs observed, remaining blockers and how to stop or disconnect.
+```
 
 ## AWS budget
 
-Start with `scripts/start-trial.sh`. The AWS header displays the estimated remaining amount under a **$10 local limit**. A shared SQLite ledger replaces the four-run, daily request and transcription counters. It includes conservative reserves for older attempts. The displayed amount can differ from the AWS bill. [How reservations work](docs/aws.md#local-budget).
+The local library reserves estimated processing costs against a persistent $10 allowance. Check [the local budget](http://127.0.0.1:8147/api/budget) while AWS mode is running. AWS billing, retained storage and usage outside the app can differ from the ledger. Review [metering and cleanup](docs/aws.md) and [AWS Billing](https://console.aws.amazon.com/billing/home/).
 
-Progress bars show the current task. Leave the tab open while processing. The first English storybook saves automatically. Choose **Save book** after editing, rebuilding or changing a picture. If a scene fails validation, the app keeps the other pictures and lets you try the affected page separately. Existing pictures survive a failed redraw.
+## Deploy the public demo
 
-English stories get six pages when the transcript has 180 or more words, or at least 60 words and a timestamp at or beyond two minutes. Short and local books keep three pages. For a 3–4 minute narration, tell six connected moments, pausing between them. Name the characters, describe a recurring object and close with a concrete image or action.
+From the repository root run `cd frontend && npm ci && npm run build:demo`. Publish only the contents of `frontend/demo-dist/` to the root of the `gh-pages` branch. The static site opens the story immediately. The editor supports the same reader via `/#demo`. Keep the single-user FastAPI editor on loopback. The static site requires no AWS credentials.
 
 ## Tested
 
-| Check | Result |
-| --- | --- |
-| Automated suite | `scripts/check-offline.sh` passed 59 backend tests, 12 frontend tests and the production build. AWS responses are simulated in this suite. |
-| Six-page demo · simulated | Verified transcript timing, generation, save and reopen, HTML export, budget persistence and rejection of over-budget requests. |
-| Recipe · live Nova Pro | A saved two-minute Hindi transcript produced a five-step English recipe. It kept both ghee additions, optional sugar in the method and the final two-minute roast. |
-| Story · live Nova Pro | Synthetic Hindi notes produced an English title and three illustrated pages. The original Hindi quotes and timestamps survived saving and reopening. |
-| Custom art | A synthetic English recording passed S3, Transcribe, review, Nova Pro, illustrated export and reopening. Hinglish notes passed. Hindi art passed local replay after a hairstyle correction. See [run details](FINAL.md#verification). |
-| Earlier AWS integration | [Earlier live tests](docs/live-results.md) covered S3 staging, Transcribe, cleanup and optional Nova Lite review. See [verification details](FINAL.md#verification) for the scope of each run. |
-
-## Still to test
-
-The highest priority is checking the complete recording flow on real devices. Use consented clips and an approved AWS budget.
-
-- [ ] **Six-page rehearsal** — Use one approved 3–4 minute recording. Check all six illustrations against the narration, compare character appearance across pages and verify the ending in HTML and PDF.
-- [ ] **Recipe and Story** — Record or upload fresh audio for each. Confirm that Transcribe completes, staging data is cleaned up, and the app waits for transcript review before creating the English draft. Save, reload and compare with the recording.
-- [ ] **Language and accuracy** — Try spoken English, mixed Hindi and English, and another supported language. Check names, recipe quantities and page order. Include repeated amounts and pauses between numbers and units.
-- [ ] **Mobile and desktop** — Check microphone permission, progress, source correction, rebuilding and replay. Confirm that merged segments do not produce misleading playback links.
-- [ ] **Exports** — Verify cook-along, story illustrations, selected video frames, print/PDF and standalone HTML. Open downloaded files offline and check for unintended private content.
-- [ ] **Failure recovery** — In an isolated test library, simulate an interrupted transcription, denied model access and exhausted limits. Confirm that existing drafts survive, cleanup can resume and reopening does not trigger inference.
-
-## Offline edition
-
-The launcher rebuilds the frontend, binds only to localhost and disables AWS transcription.
-
-Select **Type notes** for a new entry in any collection. Notes work without a recording or a speech model. A saved recipe can also provide the source for a separate book.
-
-- **Rasoi** lets you add, remove and move steps. The numbered selector beside each ingredient links it to a step. Move a step and its ingredient links move with it. For timestamped video, replay the phrase and inspect the largest visual change within three seconds on either side. Pin the current frame and save. The original speech time remains available. Motion can come from camera movement or a cut. Check the gesture yourself.
-- **Cook along** shows one instruction at a time. Use original playback for timed recordings or read aloud using a compatible local English or Hindi system voice. The system voice does not imitate the speaker.
-- Download a standalone HTML recipe, or print it to PDF via the browser. Exports retain missing quantity warnings. They exclude the original media and raw transcript. Storybooks can include selected frames.
-
-## Recipe illustrations
-
-In Mumbai, **Make recipe** sends the complete English method, cues and ingredients to Nova Pro for one cover of the finished dish. Each step uses a built-in technique diagram unless you request custom artwork. The diagrams illustrate utensils and actions. Always check the written instructions for quantities and details.
-
-Use **Illustrate finished dish** on an older recipe, **Regenerate cover** to update it after edits, or **Illustrate step** for a custom picture. New Mumbai recipes save automatically. Save later changes manually. Cooking steps keep their pictures and replay times when reordered. Cook along uses the step illustrations. HTML and PDF include the cover and steps.
-
-## Make an English recipe
-
-1. Select **Recipe**. Record and stop, choose **Upload file**, or select **Type notes**. The app assigns a temporary title automatically.
-2. For audio in AWS mode, select **Hindi / Hinglish · AWS** for mostly Hindi speech with English words. English (India), English (US) and automatic language detection are also available. In AWS mode, typed recipe notes go directly to Bedrock.
-3. Press **Transcribe audio**. Review and correct the timestamped words from Amazon Transcribe, then press **Make recipe**. Bedrock translates the text into English, then edits the translation into a title, ingredients, method and cooking cues. The editor removes greetings, filler and unrelated stories while asking the model to preserve warnings and optional additions.
-4. Review **Recipe** and expand **English script** for the read-aloud version built from the ingredients and steps. Check quantities and units against the recording. An unspecified spoon size stays a spoonful. Check any missing amount before cooking.
-5. Choose **Edit → Review transcript** to fix a transcription error. **Rebuild from transcript** replaces current recipe edits and makes fresh model calls in AWS mode. A failed conversion leaves the recording available, so you can correct the text without recording again.
-6. Choose **Save recipe** before refreshing. The library displays the saved recipe title and supports title search once it has five entries. Print and standalone HTML include the English script.
-
-## Create an English storybook
-
-Choose **Story**. The library title is optional. Record, upload or use **Type notes**. In AWS mode, choose a spoken language and select **Transcribe audio**. Review and correct the transcript before choosing the creation button. Typed notes skip transcription.
-
-- **Create English storybook** translates the reviewed text and writes an English title and three or six pages. Expand the page source to compare original words and timestamps. Select an illustration or a video frame, then choose **Save book**. **More options** on a recipe entry opens its companion book.
-
-### Custom illustrations
-
-In Mumbai, **Create English storybook** requests one cover for page 1 using every English page. Later pages use built-in artwork. These generic illustrations may not match every detail. Select a different picture or a video frame, or request a custom drawing for a specific page.
-
-- Use **Illustrate cover** for an older book without artwork. Use **Change picture on page** to request a revision. Page 1 uses the whole story. Other pages focus on their passage. Select **Save book** to keep revisions.
-- A new project normally uses two text requests and one cover request, with one possible recovery call per drawing. Reopening a saved project uses no inference.
-- **Download offline book** embeds the drawings in HTML. **Print / PDF** includes them too. Check images before sharing. Unusual props and poses can be approximate.
-- A three-page live run with individual scene prompts cost an estimated $0.00966 for the illustrations. [Metering and limits](docs/aws.md#storybook-art).
-
-Opening a saved book is local. Expand **Review transcript** to edit the transcript, regenerate in English or **Build locally**. Regeneration requires new calls. For fully offline work, start the offline launcher and choose **Save & open**.
-
-Record with permission. Recordings stop just before 10 minutes. Transcription accepts 1 second to 10 minutes, up to 50 MiB. Longer transcripts may need shortening to fit 12,000 characters or 200 recipe steps. The separate Bedrock review accepts up to 30 entries and 4,500 serialized characters. Deleting a library entry removes its local drafts.
-
-[Demo script and checklist](docs/demo.md) · [Submission draft](docs/submission.md) · [Optional AWS setup](docs/aws.md)
-
-## Storage and privacy
-
-The app accepts WAV, MP3, M4A, MP4 and WebM files up to 50 MiB. It checks file headers. Playback depends on browser codec support. Use trusted clips with consent. Local files and the SQLite index live in the ignored .data directory. This single-user prototype has no accounts or encryption at rest. Keep it on loopback. Local mode needs no cloud credentials. The automated suite simulates AWS. The [live checks](docs/live-results.md) separately exercised S3 and Transcribe.
-
-## Offline recipe walkthrough
-
-1. Choose **Type notes** or enter a transcript manually alongside a saved recording. Automatic speech recognition requires Amazon Transcribe in AWS mode.
-2. Correct any misheard words. Optional timestamps accept seconds or minutes and seconds. Try this example with your own matching clip.
-
-   ```text
-   [00:00] Grate 500 g carrots.
-   [00:04] Add a little ghee.
-   [00:08] Pour in 1 cup milk.
-   [00:12] Stir until golden brown.
-   ```
-
-3. After changing the transcript, choose **Rebuild from transcript**. Replay a timestamp to check a quantity. Video shows frames from around that moment. The person reviewing the recipe interprets the gesture. Audio-only clips have no frames.
-4. Fill in missing amounts only when known. Edit steps and cues, then **Save recipe** before refreshing. Rebuilding replaces draft edits. Deleting the recording also deletes its recipe.
-
-Speech recognition can be wrong. Extraction uses a small English, Hindi and Hinglish vocabulary and preserves narration order. It can miss ingredients or merge repeated amounts. Review the draft and add missing ingredients by hand. Offline mode does not measure gestures, call cloud models or reorder steps automatically.
-
-## Offline storybook walkthrough
-
-1. Save a **Story** recording and open its storybook. A recipe recording can also have its own companion book.
-2. Type or paste a memory. Review the transcript, especially names. Optional [mm:ss] markers let you replay page sources.
-3. Select **Create three pages**. The app groups excerpts in narration order, then picks one of three original SVG illustrations using keywords. It does not invent new events. You can replace the art with a frame by pausing a video and choosing **Use current frame**.
-4. Edit the title and captions. Each source quote is taken from the reviewed transcript, which may differ from the original audio. Mark fictional additions using the retelling checkbox. Rebuilding from source replaces page edits.
-5. **Save book** stores the draft locally. **Print / PDF** uses browser printing. Long passages can span additional sheets. **Download offline book** creates a standalone HTML file with page text and embedded illustrations. Check consent before sharing selected video frames. The download excludes source media and transcript metadata. Deleting a clip removes its local drafts but leaves downloaded copies.
-
-Example transcript
-
-```text
-[00:00] The first snow came before sunrise.
-[00:04] Dadi gave me her warmest scarf.
-[00:08] We watched the stars together.
-```
-
-## Five phases
-
-| Phase | Deliverable | Completion test |
-|---|---|---|
-| 1 • Complete | Local library with React, FastAPI and SQLite | Upload to both collections, reload, seek and delete |
-| 2 • Live S3 and Transcribe verified | Private S3 and Transcribe | Check credit balance and service access, transcribe one consented short clip and replay a timestamp. Show job errors and clean up cloud copies. |
-| 3 • Local implementation | Rasoi with Amazon Transcribe, local extraction, FFmpeg and two-stage Bedrock generation | Match “thoda sa” to nearby frames, keep unknown amounts blank and save a confirmed correction in the recipe. |
-| 4 • Local implementation | Kahaani with Nova Pro SVG art, local illustrations and frame selection | Turn one recording into illustrated pages with traceable quotes, selected frames and print export. |
-| 5 | Demo and submission | Test with a new user, show real AWS processing, verify public links and submit a video under three minutes with a writeup. |
+Run `scripts/check-offline.sh` to reproduce 65 backend tests, 14 frontend tests and the production build. These checks simulate cloud responses. The demo regression test checks all six pages, seeking, reopening and zero editor API calls. Live checks include Transcribe word timings, S3 cleanup, Bedrock processing and reading back an encrypted three-page S3 snapshot. [Verification notes](docs/live-results.md)
 
 ## Credits
 
-Audio extraction uses [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) and [FFmpeg](https://ffmpeg.org/legal.html). Built with assistance from OpenAI Codex. Icons from [Lucide](https://lucide.dev/license). Frontend dependencies are listed in frontend/package-lock.json and backend dependencies in backend/requirements.txt.
-
-### Illustration recovery
-
-If Nova Pro reports an invalid ToolUse sequence, the app requests plain JSON once for that same picture. It keeps the scene prompt and drawing schema, validates the result as usual and checks credits and the local budget again. The failed request keeps its conservative reservation because it returned no token counts. This can mean two calls per affected picture. Throttling, access errors and invalid returned drawings do not trigger this recovery.
+Built for [Winter Hacks](https://www.wemakedevs.org/aws/winter) with React, Vite, SQLite, FastAPI, Pydantic, Boto3, [Lucide](https://lucide.dev/license), [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) and [FFmpeg](https://ffmpeg.org/legal.html). The demo uses the team's supplied narration, Gemini illustrations and screen recording. OpenAI Codex assisted with development, testing and documentation. See the [frontend dependencies](frontend/package-lock.json) and [backend requirements](backend/requirements.txt).

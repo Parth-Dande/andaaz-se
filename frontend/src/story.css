@@ -41,3 +41,11 @@
   .kahaani .tools select{max-width:100%}
   .clip .kahaani .artTools button{width:100%;margin-right:0}
 }
+
+/* Frame the top 1,076 pixels of the 1,600 × 1,200 artwork in every edition. */
+.folio .bridgeScene{aspect-ratio:1600/1076;overflow:hidden;border-radius:8px}
+.folio .bridgeScene img{display:block;width:100%;height:auto;max-height:none;border-radius:0}
+@media print{
+  .printBook .bridgeScene{max-width:140mm;margin:auto;break-inside:avoid}
+  .printBook .folio .bridgeScene img{max-height:none}
+}

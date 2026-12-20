@@ -44,6 +44,9 @@ class IllustrationTests(unittest.TestCase):
         self.folder=Path(temp.name)
         self.cloud=Cloud('test',trial=True)
         self.cloud.session=Mock()
+        self.cloud.owner='000000000000'
+        self.cloud.preflight=Mock()
+        self.cloud.s3=Mock()
         self.runtime=self.cloud.session.client.return_value
         self.runtime.converse.side_effect=[reply(single(drawing(),i)) for i in range(1,4)]
         self.client=TestClient(create_app(self.folder,self.cloud))
@@ -117,6 +120,22 @@ class IllustrationTests(unittest.TestCase):
             'Message':'Too many requests'}},'Converse')
         self.assertEqual(self.post().status_code,502)
         self.assertEqual(self.runtime.converse.call_count,1)
+
+    def test_bridge_mp4_six_local_scenes(self):
+        clip=self.client.post('/api/clips',data={'title':'Half-Built  BRIDGE','mode':'Kahaani'},
+            files={'file':('voice.mp4',b'0000ftypisom0000','video/mp4')}).raise_for_status().json()
+        base='/api/clips/'+clip['id']
+        text='[0] नाव। [1] काका रामनाथ। [2] दो महीने बाद। [3] पुल बन गया। [4] अगले महीने बारिश। अब गाँव वालों ने माफी माँगी।'.replace(' [','\n[')
+        lines='\n'.join(f'[PAGE {i}] Scene number {i}.' for i in range(1,7))
+        def result(body):
+            return {'output':{'message':{'content':[{'text':body}]}},'usage':{'inputTokens':500,'outputTokens':100}}
+        self.runtime.converse.side_effect=[result(lines),result('[TITLE] The Bridge\n'+lines)]
+        book=self.client.post(base+'/english-story?region=ap-south-1',headers=HEADERS,json={'text':text}).raise_for_status().json()
+        self.assertEqual([p['scene'] for p in book['pages']],['bridge']*6)
+        self.assertEqual([p['start'] for p in book['pages']],[0,1,2,3,4,4])
+        self.client.put(base+'/story',json=book).raise_for_status()
+        self.assertEqual(self.client.get(base+'/story').json()['draft'],book)
+        self.assertEqual(self.runtime.converse.call_count,2)
 
     def test_whole_story_cover(self):
         pages=self.pages['pages']*2

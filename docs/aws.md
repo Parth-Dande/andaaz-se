@@ -1,6 +1,6 @@
 # Optional AWS transcription and Bedrock review
 
-The library is local. In the guarded app, **Transcribe audio** sends the audio to Amazon Transcribe. The transcript stays in the editor for review until you choose to generate the English draft with Bedrock. Mumbai uses `apac.amazon.nova-pro-v1:0` for two calls, first translation and then recipe editing. Other configured routes use the Nova Lite profiles below. The default Hindi option uses hi-IN. Automatic detection uses Transcribe language identification. Bedrock translates to English, removes chatter and returns structured ingredients and cooking steps linked to timestamps when segment counts match. Review measurements before saving. The original transcript is kept separately. Making or rebuilding from text in the guarded editor also sends the text to Bedrock. Stories use the same translation and editing flow. Standalone transcription is available under **Transcription details**. Get consent before cloud processing.
+SQLite holds the local library. New books saved in AWS mode also have a private S3 backup. In the guarded app, **Transcribe audio** sends the audio to Amazon Transcribe. The transcript stays in the editor for review until you choose to generate the English draft with Bedrock. Mumbai uses `apac.amazon.nova-pro-v1:0` for two calls, first translation and then recipe editing. Other configured routes use the Nova Lite profiles below. The default Hindi option uses hi-IN. Automatic detection uses Transcribe language identification. Bedrock translates to English, removes chatter and returns structured ingredients and cooking steps linked to timestamps when segment counts match. Review measurements before saving. The original transcript is kept separately. Making or rebuilding from text in the guarded editor also sends the text to Bedrock. Stories use the same translation and editing flow. Standalone transcription is available under **Transcription details**. Get consent before cloud processing.
 
 ## Account and spending
 
@@ -10,29 +10,9 @@ Recordings support 1 second to 10 minutes of decoded audio. Reopening a saved tr
 
 ## Enable on your computer
 
-Use a recent AWS CLI v2, install dependencies and build the frontend as in the README. Authenticate with a scoped developer identity. Keep all credentials out of the repository.
+Follow [Connect your own AWS account](../README.md#connect-your-own-aws-account) in a private terminal. Select a named profile for the guarded launcher. Running the backend directly defaults to local mode.
 
-```sh
-export AWS_PROFILE=andaaz-se
-export AWS_REGION=ap-south-1
-aws login --profile "$AWS_PROFILE" --region "$AWS_REGION"
-aws sts get-caller-identity
-aws freetier get-account-plan-state --region us-east-1
-```
-
-If using another working profile, select it instead. After checking account eligibility, run this once to create a new single-purpose private bucket in the selected region.
-
-```sh
-.venv/bin/python -m backend.cloud
-```
-
-Use the printed export command in the same terminal. Keep the bucket name for subsequent launches. Restart the local server from this shell.
-
-```sh
-.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8146
-```
-
-The provisioning identity needs S3 CreateBucket, PutBucketPublicAccessBlock and PutLifecycleConfiguration. Runtime needs GetBucketPublicAccessBlock and GetBucketVersioning on that bucket, PutObject, GetObject and DeleteObject on jobs/*, and Transcribe StartTranscriptionJob, GetTranscriptionJob and DeleteTranscriptionJob for andaaz-* jobs. Keep the bucket unversioned, in the same account and region, with public access fully blocked.
+The provisioning identity needs S3 CreateBucket, PutBucketPublicAccessBlock and PutLifecycleConfiguration. Runtime needs GetBucketPublicAccessBlock and GetBucketVersioning on that bucket, PutObject, GetObject and DeleteObject on jobs/*, PutObject on stories/*, and Transcribe StartTranscriptionJob, GetTranscriptionJob and DeleteTranscriptionJob for andaaz-* jobs. Keep the bucket unversioned, in the same account and region, with public access fully blocked.
 
 ## Verify and clean up
 
@@ -44,12 +24,12 @@ The provisioning identity needs S3 CreateBucket, PutBucketPublicAccessBlock and 
 
 ## Trial workflow
 
-Use the guarded launcher for an active Free plan or a paid plan with qualifying promotional credits. The manual environment variable instructions above are a separate path without the trial guard. The guarded launcher checks caller identity and the Free Tier plan before setup and again before every new upload. It stops on inactive or unverifiable plans and requires at least USD 1 in reported credit. For a paid plan it also checks billing:GetCredits for at least USD 1 in enabled, unexpired USD promotions explicitly listing both Amazon Simple Storage Service and Amazon Transcribe. Billing data can lag and this check cannot guarantee zero charges. The reserve is a precaution, not an AWS spending limit. No account upgrade is performed. AWS controls which services your plan allows.
+Use the guarded launcher for an active Free plan or a paid plan with qualifying promotional credits. The guarded launcher checks caller identity and the Free Tier plan before setup and again before every new upload. It stops on inactive or unverifiable plans and requires at least USD 1 in reported credit. For a paid plan it also checks billing:GetCredits for at least USD 1 in enabled, unexpired USD promotions explicitly listing both Amazon Simple Storage Service and Amazon Transcribe. Billing data can lag and this check cannot guarantee zero charges. The reserve is a precaution, not an AWS spending limit. No account upgrade is performed. AWS controls which services your plan allows.
 
 Run from the repository root after installing dependencies. Set PYTHON to the virtual environment's Python executable if needed.
 
 ```sh
-export AWS_PROFILE=andaaz-se AWS_REGION=ap-south-1
+export AWS_PROFILE=my-story-app AWS_REGION=ap-south-1
 aws login --profile "$AWS_PROFILE" --region "$AWS_REGION"
 .venv/bin/python -m backend.trial
 .venv/bin/python -m backend.trial --setup
@@ -127,3 +107,7 @@ An AUTHORIZED result alone cannot verify runtime access. For Mumbai generation, 
 ```sh
 .venv/bin/python -m backend.live_check --bedrock /path/recipe.wav /path/story.wav
 ```
+
+## Story backups
+
+Keep lifecycle expiration scoped to `jobs/`. The app overwrites one encrypted JSON snapshot per book in `stories/` when published content changes. It reserves $0.001 per attempted backup as a local allowance for writing and initial storage. Ongoing storage and retrieval charges depend on actual usage. Manage retained backups in S3. Deleting a local clip leaves its backup in the bucket. The app reads books from SQLite and supports manual retry through **Save book**.

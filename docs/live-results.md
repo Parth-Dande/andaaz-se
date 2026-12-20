@@ -1,10 +1,18 @@
-# Live verification • 19 December 2026
+# Live verification
+
+## 20 December 2026
+
+A synthetic three-page story saved through the app was read back from private S3 storage. The JSON contained all three page bodies and used AES256 server-side encryption. The raw transcript and source quotes were excluded. The synthetic test entry and object were removed after verification. The staging expiration rule covered only jobs/.
+
+A separate Hindi onion recipe produced English instructions and two illustrated steps in the earlier per-step workflow. The local estimate was $0.00655 including translation and editing. Current builds generate one finished-dish cover by default.
+
+## 19 December 2026
 
 ## Hindi voice check
 
 A synthetic Hindi cooking clip with an English loanword was submitted to Amazon Transcribe using hi-IN. The timestamped Devanagari transcript produced carrots (1 kg), milk (दो कप) and ghee (quantity left blank). Save, reload, job deletion and staging cleanup passed. A further live test sent the transcript through the English recipe prompt and verified four English steps with preserved timestamps, a blank amount for ghee, and a successful save and reload. Synthetic Hinglish and Spanish text also returned English steps. A separate frontend test simulated the single-click flow. Accuracy for arbitrary mixed-language speech is unverified.
 
-## Latest live run
+## Nova Lite review run
 
 The guarded app received **live Bedrock proposals** through `apac.amazon.nova-lite-v1:0` in Mumbai. Daily Nova Lite quotas were positive in Mumbai and Tokyo. A separate minimal global Nova 2 Lite prompt also worked. The app retained its APAC route.
 

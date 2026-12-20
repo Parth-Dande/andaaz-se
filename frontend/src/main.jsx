@@ -1,3 +1,4 @@
+import {isBridgeTitle} from './bridge'
 import Progress from './Progress'
 import Story from './Story'
 import Recipe,{SpeechChoice} from './Recipe'
@@ -9,6 +10,7 @@ import {CookingPot, BookOpen, Upload, Trash2, AudioLines, LockKeyhole, ArrowRigh
 import './style.css'
 import './library.css'
 import './studio.css'
+import {Demo,ConnectAWS,Showcase} from './Demo'
 
 const kinds = [
   ['Rasoi','Recipe', CookingPot],
@@ -42,6 +44,7 @@ function App(){
   const [mode,choose]=useState('Rasoi')
   const [clips,setClips]=useState([])
   const [writing,write]=useState(false)
+  const [heading,setHeading]=useState('')
   const [notes,setNotes]=useState('')
   const [file,setFile]=useState(null)
   const [busy,setBusy]=useState(false)
@@ -81,7 +84,7 @@ function App(){
   },[launch,clips])
   async function change(event,id){
     event.preventDefault()
-    if(id && !confirm('Delete this item and all its saved drafts from this computer?')) return
+    if(id && !confirm('Delete this item and its drafts from this computer? Any S3 backup will be kept.')) return
     const form=event.currentTarget
     setBusy(true)
     report('')
@@ -97,6 +100,7 @@ function App(){
         else body.set('file',file)
         result=await request(writing?'notes':'clips',{method:'POST',body})
         form.reset()
+        setHeading('')
         if(writing) setNotes('')
         else setFile(null)
       }
@@ -108,7 +112,7 @@ function App(){
   const matches=c=>(c.title+' '+(c.recipe_title||'')+' '+c.mode).toLowerCase().includes(query.toLowerCase().trim())
   const onSaved=()=>refresh().catch(e=>report(e.message))
   return <>
-    <header className="brand"><strong><AudioLines/> Andaaz <i>Se</i></strong><small><LockKeyhole size={15}/> {cloud.enabled?'AWS enabled':'Offline'}</small></header>
+    <header className="brand"><strong><AudioLines/> Andaaz <i>Se</i></strong><div className="brandActions">{cloud.enabled?<small><LockKeyhole size={15}/> AWS enabled</small>:<ConnectAWS/>}<Demo/></div></header>
     {cloud.enabled&&<Budget/>}
     <main className="studio">
       <div className="workspace">
@@ -119,7 +123,7 @@ function App(){
             </button>)}</div>
           <h1>{recipe?'Make a recipe':'Tell a story'}</h1>
           <p>{cloud.bedrock?'Speak naturally. Get an English '+product+'.':'Record, upload a file or write your notes.'}</p>
-          {!recipe&&<input name="title" aria-label="Title" maxLength={80} placeholder="Title (optional)"/>}
+          {!recipe&&<input name="title" value={heading} onChange={e=>setHeading(e.target.value)} aria-label="Title" maxLength={80} placeholder="Title (optional)"/>}
           {writing?<textarea aria-label="Your notes" required maxLength={12000} value={notes} onChange={e=>setNotes(e.target.value)} rows="6" placeholder="Type or paste your notes"/>:<>
             <input type="file" hidden ref={input} accept=".wav,.m4a,.mp3,.mp4,.webm" onChange={e=>{if(e.target.files[0])setFile(e.target.files[0]);e.target.value=''}}/>
             {preview&&!recording&&React.createElement(file?.type.startsWith('video')?'video':'audio',{src:preview,controls:true,className:'preview'})}
@@ -135,7 +139,8 @@ function App(){
             {!writing&&<button type="button" disabled={busy} onClick={()=>write(true)}>Type notes</button>}
           </div>}
           {file&&!writing&&!recording&&<SpeechChoice value={choice} change={setSpeechChoice} cloud={cloud} disabled={disabled}/>}
-          {writing&&cloud.bedrock&&<span>Bedrock ({cloud.bedrock.label}) translates your notes and creates an English {product} in {cloud.bedrock.region!=='ap-south-1'?'two calls':'two text calls plus one cover call, with one possible recovery call'}. Charges may apply.</span>}
+          {writing&&cloud.bedrock&&<span>Bedrock ({cloud.bedrock.label}) translates your notes and creates an English {product} in {(cloud.bedrock.region!=='ap-south-1'||(!recipe&&isBridgeTitle(heading)))?'two calls':'two text calls plus one cover call, with one possible recovery call'}. Charges may apply.</span>}
+          {!recipe&&cloud.enabled&&<span>New books are saved locally and backed up to private S3.</span>}
           {busy&&<Progress label="Updating library…"/>}
           {error && <p role="alert">{error}</p>}
           {(writing||file)&&<button className="save" disabled={disabled||(writing?!notes.trim():!file)}>{busy?'Updating…':!writing?(cloud.enabled?'Transcribe audio':'Save & open'):recipe?'Make recipe':english?'Create English '+product:'Save & open'} <ArrowRight size={18}/></button>}
@@ -148,7 +153,8 @@ function App(){
             <button aria-label={'Delete '+c.title} disabled={disabled} onClick={e=>change(e,c.id)}><Trash2 size={18}/></button>
             <b>{kinds.find(k=>k[0]===c.mode)?.[1]}</b><h3>{c.recipe_title||c.title}</h3>
             <div className="savedList">{[['recipe_saved','Recipe'],['book_saved','Book']].map(([field,label])=>
-              c[field]?<small key={field}><Check size={14}/>{label} saved</small>:null)}</div>
+              c[field]?<small key={field}><Check size={14}/>{label} saved</small>:null)}
+              {c.story_backup&&<small>{c.story_backup==='saved'?'S3 backup saved':'S3 backup pending'}</small>}</div>
             {c.bytes>0 && React.createElement(c.mime.startsWith('video')?'video':'audio',{controls:true,preload:'metadata',src:'/api/clips/'+c.id})}
             {c.bytes>0 && (cloud.enabled||c.state) && c.mode!=='Rasoi' && <details><summary>Transcription details</summary><Transcript clip={c} cloud={cloud} refresh={refresh}/></details>}
             {c.mode==='Rasoi' && <Recipe clip={c} cloud={cloud} initialChoice={choice} bedrock={cloud.bedrock} onSaved={onSaved}/>}
@@ -160,4 +166,4 @@ function App(){
     </main>
   </>
 }
-createRoot(document.getElementById('root')).render(<App/>)
+createRoot(document.getElementById('root')).render(import.meta.env.MODE==='showcase'?<Showcase/>:<App/>)

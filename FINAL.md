@@ -1,10 +1,14 @@
 # Andaaz Se — AI handoff
 
-[Copy the AI startup prompt](README.md#ai-startup-prompt) · [Current test checklist](README.md#still-to-test)
+[Copy the AI startup prompt](README.md#ai-startup-prompt) · [Current test checklist](README.md#tested)
 
 ## Prompt for the next AI session
 
-Check [local spending](#local-spending) before live testing. Keep transcript review before Bedrock generation for all recordings. Start with the [verification notes](#verification) and [remaining work](#remaining-work). The reported Hindi conversion errors were reproduced and fixed. Preserve the original transcript for corrections and keep it separate from the English reading view. Use offline tests first. A live conversion spends AWS credits and requires consent for the input.
+Check [local spending](#local-spending) before live testing. Keep transcript review before Bedrock generation for all recordings. Start with the [verification notes](#verification) and [remaining work](#remaining-work). Review the translated method and quantities against the source. Preserve the original transcript for corrections and keep it separate from the English reading view. Use offline tests first. A live conversion spends AWS credits and requires consent for the input.
+
+## Public demo
+
+Use `npm run build:demo` from `frontend` and publish only `demo-dist`. This static build bundles six illustrations, the English story and the public narration. The authenticated editor runs on the user's computer. See [account setup](README.md#connect-your-own-aws-account).
 
 ## Run the app
 
@@ -25,7 +29,7 @@ Run `scripts/start-offline.sh` and open [the local app](http://127.0.0.1:8146). 
 Configure AWS CLI v2 and follow the [permissions guide](docs/aws.md#trial-workflow). Substitute your own named profile if necessary.
 
 ```sh
-export AWS_PROFILE=andaaz-se AWS_REGION=ap-south-1
+export AWS_PROFILE=my-story-app AWS_REGION=ap-south-1
 aws sts get-caller-identity
 scripts/start-trial.sh
 ```
@@ -69,7 +73,7 @@ A live three-page book used three separate Nova Pro scene prompts. Both animal c
 3. The server serializes cache misses. SQLite `art_cache` keys plans by clip and request digest. **Save book** stores the selected artwork with the draft. Reopening uses that snapshot. A revision sends the same context and an optional change request. The server keeps the cast and other scene plans. Source quotes and timestamps remain linked to the original.
 4. If validation or credit checks fail, keep existing art or choose local art or a frame. Review the scene visually. Stylized figures and a limited object vocabulary can approximate unfamiliar subjects, overlap or miss a detail. Existing characters retain their appearances and the model can add new characters. Rebuilding the whole book can redesign them.
 
-See [AWS metering](docs/aws.md#storybook-art). Keep knitting removed. Historical recordings remain on disk and retired entries stay out of the active library.
+See [AWS metering](docs/aws.md#storybook-art). Historical recordings remain on disk and retired entries stay out of the active library.
 
 ## Conversion fixes
 
@@ -80,7 +84,7 @@ See [AWS metering](docs/aws.md#storybook-art). Keep knitting removed. Historical
 
 ## Verification
 
-- `scripts/check-offline.sh` passed 59 backend tests, 12 frontend tests and the production frontend build. AWS calls are mocked in the automated suite.
+- `scripts/check-offline.sh` passed 65 backend tests, 14 frontend tests and the production frontend build. AWS calls are mocked in the automated suite.
 - Regression coverage includes translation handoff, blank steps, ingredient links, merged segments, split kilograms, ambiguous spoons, fractions, invalid quantities and untranslated output.
 - A live Bedrock test via Mumbai reused a saved two-minute Hindi transcript. Nova Pro returned a five-step English recipe with two ghee additions, optional extra sugar in the method and a final two-minute roast. The test exercised the conversion endpoint without re-uploading audio or overwriting a user draft. Local wording cleanup and the merged-segment regression test followed that run.
 - Live Mumbai tests generated three English pages from a saved Hindi transcript. The original quotes and timestamps were retained. Frontend tests simulate transcript review and creation from typed notes.

@@ -185,7 +185,12 @@ def install_bedrock(app, connect, cloud, frame_bytes):
             return guarded(call,editor)
         model = 'apac.amazon.nova-pro-v1:0' if region=='ap-south-1' else ROUTE['model']
         if editor=='story':
-            return english_drafts.generate(stage,model,data.text)
+            with connect() as db:
+                clip=db.execute('SELECT title,mode FROM active_clips WHERE id=?',(uid,)).fetchone()
+            if not clip:
+                raise HTTPException(404,'Story unavailable.')
+            bridge=clip['mode']=='Kahaani' and stories.bridge_title(clip['title'])
+            return english_drafts.generate(stage,model,data.text,bridge=bridge)
         lines,times=english_recipe.prepare(data.text)
         translated=stage(lambda runtime: english_recipe.translate(runtime, model, lines))
         return stage(lambda runtime: english_recipe.generate(

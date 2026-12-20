@@ -74,7 +74,8 @@ def create_app(folder, cloud=None):
             rows = db.execute('''SELECT clips.id, clips.title, clips.mode, clips.mime, clips.bytes, clips.created, jobs.language, jobs.state, jobs.result,
                 EXISTS(SELECT 1 FROM recipes WHERE clip=clips.id) AS recipe_saved,
                 (SELECT json_extract(draft,'$.title') FROM recipes WHERE clip=clips.id) AS recipe_title,
-                EXISTS(SELECT 1 FROM stories WHERE clip=clips.id) AS book_saved
+                EXISTS(SELECT 1 FROM stories WHERE clip=clips.id) AS book_saved,
+                (SELECT state FROM story_backups WHERE clip=clips.id) AS story_backup
                 FROM active_clips AS clips LEFT JOIN jobs ON jobs.clip=clips.id ORDER BY clips.library_order DESC''')
             return [dict(row, result=json.loads(row['result']) if row['result'] else None)
                     for row in rows]
@@ -112,11 +113,13 @@ def create_app(folder, cloud=None):
             raise HTTPException(404)
         return FileResponse(folder / uid, media_type=row['mime'])
 
-    cloud = cloud or Cloud(os.getenv('ANDAAZ_BUCKET'), trial=os.getenv('ANDAAZ_TRIAL')=='1')
+    if cloud is None:
+        enabled = os.getenv('ANDAAZ_TRIAL') == '1' and bool(os.getenv('AWS_PROFILE'))
+        cloud = Cloud(os.getenv('ANDAAZ_BUCKET') if enabled else None, trial=enabled)
     install(app, connect, folder, cloud)
     frame = install_recipes(app, connect, folder)
     install_bedrock(app, connect, cloud, frame)
-    install_stories(app, connect, folder)
+    install_stories(app, connect, folder, cloud)
     install_samples(app, connect)
     install_notes(app, connect)
 

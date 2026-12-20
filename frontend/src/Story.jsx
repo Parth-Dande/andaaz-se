@@ -1,3 +1,4 @@
+import {bridgeImage,bridgeScenes,isBridgeTitle,prepareBridge} from './bridge'
 import Progress from './Progress'
 import StoryArt from './StoryArt'
 import {readDraftResponse,requestJob} from './draftResponse.js'
@@ -16,7 +17,9 @@ export function Sheet({book,index,base}){
   const art=book.artwork?.scenes.find(s=>s.page===index+1)
   return <section className="folio">
     <div className="folioTop"><b>{book.title}</b><small>0{index+1} / 0{book.pages.length}</small></div>
-    {art&&page.scene==='custom'?<StoryArt plan={book.artwork} scene={art}/>:page.scene==='frame'?<img src={base+'/frame?at='+page.frame} alt="Selected video frame"/>:<Illustration scene={page.scene}/>}
+    {page.scene==='bridge'?<div className="bridgeScene">
+      <img src={bridgeImage(index)} alt={bridgeScenes[index]}/>
+    </div>:art&&page.scene==='custom'?<StoryArt plan={book.artwork} scene={art}/>:page.scene==='frame'?<img src={base+'/frame?at='+page.frame} alt="Selected video frame"/>:<Illustration scene={page.scene}/>}
     <p dir="auto">{page.body}</p>
     <small>{page.fictional?'Fictional retelling':'Family memory'} · {page.start!=null?'Source '+page.start+'s':'From the transcript'}</small>
   </section>
@@ -35,7 +38,9 @@ export default function Story({clip,onSaved,bedrock,autoCreate,choice}){
   const [status,setStatus]=useState('')
   const [visible,show]=useState(false)
   const page=book?.pages[index]
-  const canDraw=bedrock?.region==='ap-south-1'
+  const bridge=clip.mode==='Kahaani'&&isBridgeTitle(clip.title)
+  const canDraw=!bridge&&bedrock?.region==='ap-south-1'
+  const illustrated=bridge||canDraw
   const [changes,setChanges]=useState('')
   const [artStatus,setArtStatus]=useState('')
   const [drawing,setDrawing]=useState('')
@@ -78,15 +83,26 @@ export default function Story({clip,onSaved,bedrock,autoCreate,choice}){
     report('')
     try{await task()}catch(e){report(e.message)}finally{setBusy(false)}
   }
+  async function saveBook(draft){
+    setStatus('Saving…')
+    const {backup}=await api('','PUT',draft)
+    setStatus(backup==='saved'?'Saved locally and in S3':'Saved locally')
+    if(backup==='pending')report('S3 backup pending. Your book is saved locally. Choose Save book to retry.')
+    await onSaved()
+  }
   const flow=useEnglishDraft({clip,editor:'story',bedrock,choice,api,onSaved,setText,
     async apply(result){
       update(result);select(0);setChanges('')
+      if(bridge){
+        setDrawing('Preparing illustrations')
+        try{await prepareBridge()}
+        catch{setArtStatus('A picture could not load. Check the local app files.')}
+        finally{setDrawing('')}
+      }
       const final=canDraw?await draw(result):null
       if(!book){
         try{
-          await api('','PUT',final||result)
-          setStatus('Saved')
-          await onSaved()
+          await saveBook(final||result)
         }catch{report('Auto-save failed. Choose Save book to try again.')}
       }
       if(dialog.current)dialog.current.scrollTop=0
@@ -100,7 +116,7 @@ export default function Story({clip,onSaved,bedrock,autoCreate,choice}){
       setText(data.draft?.text || data.source)
       setBook(data.draft);setArtStatus('');setChanges('')
       select(0)
-      setStatus('')
+      setStatus(clip.story_backup==='saved'?'Saved locally and in S3':clip.story_backup==='pending'?'S3 backup pending':'')
       if(autoCreate && !data.draft){
         if(!clip.bytes) await flow.generate(data.source)
         else if(!data.source) await flow.generate('')
@@ -126,10 +142,10 @@ export default function Story({clip,onSaved,bedrock,autoCreate,choice}){
   }
   const incomplete=busy||changed||!book?.title.trim()||book?.pages.some(p=>!p.body.trim())
   return <div className="rasoi kahaani">
-    {busy&&!visible&&<Progress label={drawing||flow.progress||'Opening…'} story={canDraw}/>}
+    {busy&&!visible&&<Progress label={drawing||flow.progress||'Opening…'} story={illustrated}/>}
     <button className="cook launch" onClick={open}><BookOpen size={17}/> {clip.mode==='Kahaani'||clip.book_saved?'Open storybook':'Make a storybook'}</button>
     <dialog ref={dialog} aria-label="Kahaani storybook" onClose={()=>{player.current?.pause();show(false)}}>
-      <div className="recipeHead"><b>Storybook</b>{busy?<Progress label={drawing||flow.progress||'Working…'} story={canDraw}/>:<span role="status">{status}</span>}
+      <div className="recipeHead"><b>Storybook</b>{busy?<Progress label={drawing||flow.progress||'Working…'} story={illustrated}/>:<span role="status">{status}</span>}
         <button aria-label="Close storybook" onClick={()=>dialog.current.close()}><X size={18}/></button></div>
       {!book&&<h2>{text?'Review your story':'Your recording'}</h2>}
       {error&&<p role="alert">{error}</p>}
@@ -144,6 +160,7 @@ export default function Story({clip,onSaved,bedrock,autoCreate,choice}){
           {book&&<details><summary>Choose a different picture</summary>
             <div className="tools">
               <select aria-label="Illustration" value={page.scene} onChange={e=>patch({scene:e.target.value,frame:null})}>
+                {bridge&&book.pages.length===6&&<option value="bridge">Bridge scene</option>}
                 {custom&&<option value="custom">Story illustration</option>}
                 {Object.entries(scenes).map(([k,v])=><option key={k} value={k}>{v}</option>)}
                 {page.scene==='frame' && <option value="frame">Video · {page.frame}s</option>}
@@ -158,11 +175,11 @@ export default function Story({clip,onSaved,bedrock,autoCreate,choice}){
           <span>Check names and details before creating the book.{clip.bytes>0 && ' Add [mm:ss] before a line to link it to the recording.'}</span>
           <textarea aria-label="Story transcript" dir="auto" rows={7} maxLength={12000} placeholder="Type or paste the source words" value={text} onChange={e=>editText(e.target.value)}/>
           <EnglishDraft flow={flow} clip={clip} bedrock={bedrock} text={text} run={run} busy={busy}
-            existing={book} label="storybook"/>
+            existing={book} label="storybook" bridge={bridge}/>
           <button disabled={!text.trim()} className={bedrock?"manual":"cook"} onClick={()=>{
-            if(book && !confirm('Rebuild as three local pages? This replaces the current page edits and illustrations.')) return
+            if(book && !confirm('Rebuild local pages? This replaces the current page edits and illustrations.')) return
             run(async()=>{update(await api('','POST',{text}));select(0);setArtStatus('');setChanges('')})
-          }}>{bedrock?'Build locally':book?'Rebuild from transcript':'Create three pages'}</button>
+          }}>{bedrock?'Build locally':book?'Rebuild from transcript':bridge?'Create six pages':'Create three pages'}</button>
           </details>
           {book && <details>
             <summary>Page {index+1} source</summary>
@@ -195,7 +212,7 @@ export default function Story({clip,onSaved,bedrock,autoCreate,choice}){
             </div>}
             {changed && <span>Rebuild the book to apply transcript changes.</span>}
             <div className="tools bookActions"><button disabled={incomplete} className="cook" onClick={()=>run(async()=>{
-              await api('','PUT',book);setStatus('Book saved locally');onSaved()
+              await saveBook(book)
             })}>Save book</button>
             <button className="cook" disabled={incomplete} onClick={()=>run(print)}><Printer size={16}/> Print / PDF</button></div>
             <button disabled={incomplete} onClick={()=>run(()=>standalone(printRoot.current,book.title))}>Download offline book (.html)</button>

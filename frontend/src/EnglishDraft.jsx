@@ -29,7 +29,7 @@ export function useEnglishDraft({clip,editor,bedrock,choice,api,onSaved,setText,
   return {progress,language,setLanguage,generate}
 }
 
-export function EnglishDraft({flow,clip,bedrock,text,run,busy,existing,label}){
+export function EnglishDraft({flow,clip,bedrock,text,run,busy,existing,label,bridge=false}){
   if(!bedrock)return null
   const audio=!text.trim() && clip.bytes>0 && clip.state!=='DONE'
   return <div className="englishDraft">
@@ -38,7 +38,7 @@ export function EnglishDraft({flow,clip,bedrock,text,run,busy,existing,label}){
         <option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">English (India)</option>
         <option value="en-US">English (US)</option><option value="auto">Detect language</option>
       </select>}
-    {audio?<span>Amazon Transcribe processes the recording. Review the words before generation. Charges may apply.</span>:<span>Bedrock ({bedrock.label}) translates the text and creates an English {label}. {bedrock.region==='ap-south-1'?'Two text calls plus one cover call, with one possible recovery call':'Two calls'} may incur charges.</span>}
+    {audio?<span>Amazon Transcribe processes the recording. Review the words before generation. Charges may apply.</span>:<span>Bedrock ({bedrock.label}) translates the text and creates an English {label}. {!bridge&&bedrock.region==='ap-south-1'?'Two text calls plus one cover call, with one possible recovery call':'Two calls'} may incur charges.</span>}
     <button className="cook" disabled={busy||(!text.trim()&&!audio)} onClick={()=>{
       if(existing&&!confirm('Replace current edits with a new English '+label+'?'))return
       run(()=>flow.generate(text))

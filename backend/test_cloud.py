@@ -35,6 +35,28 @@ class CloudTests(unittest.TestCase):
                                files={'file': ('sample.wav', buf.getvalue())}).json()['id']
         self.path = '/api/clips/' + uid
 
+    def test_private_story_backup_and_retry(self):
+        uid=self.client.post('/api/notes',data={'title':'Fog','mode':'Kahaani','text':'A. B. C.'}).json()['id']
+        path='/api/clips/'+uid+'/story'
+        book=self.client.post(path,json={'text':'A. B. C.'}).json()
+        self.aws.s3.put_object.side_effect=ClientError({'Error':{'Code':'AccessDenied'}},'PutObject')
+        self.assertEqual(self.client.put(path,json=book).json()['backup'],'pending')
+        self.assertEqual(self.client.get(path).json()['draft'],book)
+        self.aws.s3.put_object.side_effect=None
+        self.assertEqual(self.client.put(path,json=book).json()['backup'],'saved')
+        args=self.aws.s3.put_object.call_args.kwargs
+        self.assertEqual(args['Key'],f'stories/{uid}.json')
+        self.assertEqual(args['ServerSideEncryption'],'AES256')
+        payload=json.loads(args['Body'])
+        self.assertNotIn('text',payload)
+        self.assertNotIn('quote',payload['pages'][0])
+        self.client.put(path,json=book).raise_for_status()
+        self.assertEqual(self.aws.s3.put_object.call_count,2)
+        book['title']='Clear skies'
+        self.client.put(path,json=book).raise_for_status()
+        self.assertEqual(self.aws.s3.put_object.call_count,3)
+        self.assertEqual(json.loads(self.aws.s3.put_object.call_args.kwargs['Body'])['title'],'Clear skies')
+
     def start(self):
         return self.client.post(self.path+'/transcribe', data={'language':'hi-IN'},
                                 headers={'X-Andaaz-Action':'transcribe'})

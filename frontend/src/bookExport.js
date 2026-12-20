@@ -4,7 +4,7 @@ export async function renderBook(root,title){
   await Promise.all([...content.querySelectorAll('img')].map(async img=>{
     const response=await fetch(img.getAttribute('src'))
     if(!response.ok || response.headers.get('content-type')!=='image/jpeg'){
-      throw Error('A video frame is unavailable. Select another frame before downloading.')
+      throw Error('A picture is unavailable. Check the page before downloading.')
     }
     const file=await response.blob()
     img.src=await new Promise((resolve,reject)=>{
@@ -33,8 +33,10 @@ export async function renderBook(root,title){
     .folioTop{display:flex;justify-content:space-between;gap:1em;margin-bottom:1.3em;color:#22564d}
     small,b{font:15px system-ui}small{flex-shrink:0}b{font-weight:700}
     svg,img{display:block;width:100%;max-height:56vh;object-fit:contain}
+    .bridgeScene{aspect-ratio:1600/1076;overflow:hidden}
+    .bridgeScene img{width:100%;height:auto;max-height:none}
     p{white-space:pre-wrap;font:clamp(19px,3vw,28px)/1.6 Georgia,serif}
-    @media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}svg,img{max-height:110mm;break-inside:avoid}section{margin:0;padding:0}section+section{break-before:page}p{font-size:15pt}}
+    @media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}svg,img{max-height:110mm;break-inside:avoid}section{margin:0;padding:0}section+section{break-before:page}.bridgeScene{max-width:155mm;margin:auto;break-inside:avoid}p{font-size:15pt}}
   `
   doc.head.append(style)
   doc.body.append(content)

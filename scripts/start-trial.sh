@@ -1,7 +1,9 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-export AWS_PROFILE="${AWS_PROFILE:-andaaz-se}" AWS_REGION="${AWS_REGION:-ap-south-1}"
+: "${AWS_PROFILE:?Set AWS_PROFILE to your own signed-in AWS CLI profile. See README.md.}"
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_SECURITY_TOKEN
+export AWS_PROFILE AWS_REGION="${AWS_REGION:-ap-south-1}"
 export AWS_EC2_METADATA_DISABLED=true
 if [ -z "${PYTHON:-}" ]; then
     PYTHON=.venv/bin/python

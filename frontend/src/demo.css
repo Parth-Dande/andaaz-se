@@ -1,0 +1,45 @@
+.brandActions,.demoBar,.demoNavigation,.demoNavigation>div,.demoAudio,.demoAudio label,.demoButton{display:flex;align-items:center;gap:12px}
+.brandActions button,.demoNavigation button,.demoBar button{width:auto;display:flex;align-items:center;justify-content:center;padding:10px}
+.brandActions .demoButton{color:white;background:#175448;border-color:#175448;gap:7px;padding:10px 17px}
+.brandActions .demoButton:hover{background:#103e35}
+.brandActions .connectAWS{border:0;color:#24564a;font-size:14px}
+.demoReader,.awsGuide{color:#1d423a;background:#fffaf0;width:min(1080px,96vw);max-height:95dvh;border:0;border-radius:20px;padding:clamp(14px,2.4vw,32px);overscroll-behavior:contain}
+.demoReader::backdrop,.awsGuide::backdrop{background:#102921bb}
+.demoBar,.demoNavigation{justify-content:space-between}
+.demoBar h2{font-size:clamp(22px,3vw,32px)}
+.demoBar button,.demoNavigation button{border-radius:50%;padding:7px}
+.demoSpread{margin:20px 0;display:grid;grid-template-columns:1.5fr 1fr;align-items:center;gap:clamp(16px,3vw,42px)}
+.demoArt,.showcase img{aspect-ratio:1600/1076;overflow:hidden;border-radius:12px}
+.demoArt img,.showcase img{width:100%;object-fit:cover;object-position:top}
+.demoCopy p{font:clamp(18px,1.85vw,24px)/1.47 Georgia,serif;color:#33291e;margin:14px 0 22px}
+.demoNavigation>div{gap:0}
+.demoNavigation>div button{border:0;padding:9px 6px}
+.demoNavigation>div button:before{content:'';background:#d8c9b0;width:9px;height:9px;border-radius:50%}
+.demoNavigation>div [aria-current]:before{background:#a43e32;transform:scale(1.3)}
+.demoAudio{border-top:1px solid #e1d6c4;padding-top:15px}
+.demoAudio label{white-space:nowrap}
+.demoAudio audio{min-width:0}
+.awsGuide{max-width:490px}
+.awsGuide li{line-height:1.55;margin:14px 0;padding-left:5px}
+.awsGuide a,.showcase a{color:#175448;font-weight:600}
+.showcase{max-width:680px;text-align:center}
+@media(max-width:740px){
+  .brand{flex-wrap:wrap;padding:12px 4%}
+  .brandActions{gap:4px;margin-left:auto}
+  .brandActions .demoButton{padding:9px 11px}
+  .brandActions .connectAWS{padding:6px}
+  .demoSpread{display:flex;flex-direction:column;margin:12px 0}
+  .demoArt{width:min(100%,48dvh)}
+  .demoCopy{width:100%}
+  .demoCopy p{margin:6px 0 12px;font-size:17px}
+  .demoAudio{display:block;padding-top:9px}
+  .demoAudio label{margin-bottom:6px}
+}
+.awsGuide pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#ede9dc;padding:12px;border-radius:8px;line-height:1.6}
+
+.demoBar .walkthrough{margin-left:auto;color:#175448;font:600 14px system-ui}
+.agentSetup{margin:20px 0}
+.agentSetup summary{cursor:pointer;font-weight:600}
+.agentSetup textarea{display:block;width:100%;padding:10px;margin:12px 0;line-height:1.5;border-radius:8px;border:1px solid #dacdb9}
+.agentSetup button{background:#175448;color:white;width:100%}
+@media(max-width:550px){.demoBar .walkthrough{font-size:12px;max-width:88px}.demoBar{gap:6px}}

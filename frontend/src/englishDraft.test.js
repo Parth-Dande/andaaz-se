@@ -5,7 +5,7 @@ import {JSDOM} from 'jsdom'
 import {renderBook} from './bookExport.js'
 import {createServer} from 'vite'
 
-for(const [editor,audio,long] of [['story',true,false],['story',false,false],['story',false,true]]){
+for(const [editor,audio,long,bridge] of [['story',true,false],['story',false,false],['story',false,true],['story',true,true,true]]){
   test((long?'six pages ':'')+(audio?'review audio before creating ':'notes create ')+editor+' with no extra AWS calls on reopen',async t=>{
     const {window}=new JSDOM('<div id="root"></div>',{url:'http://localhost/'})
     Object.assign(globalThis,{window,document:window.document,FormData:window.FormData,IS_REACT_ACT_ENVIRONMENT:true})
@@ -13,6 +13,7 @@ for(const [editor,audio,long] of [['story',true,false],['story',false,false],['s
     window.HTMLMediaElement.prototype.pause=()=>{}
     const server=await createServer({server:{middlewareMode:true,ws:false,hmr:false,watch:null},optimizeDeps:{noDiscovery:true}})
     t.after(()=>server.close())
+    if(bridge)globalThis.Image=class {async decode(){}}
     const text='बर्फ गिरी। चाय बनी। तारे दिखे।'
     const passages=['Snow fell.','Tea was served.','Stars appeared.']
     if(long)passages.push('A bird flew.','It sang.','Dawn came.')
@@ -56,12 +57,17 @@ for(const [editor,audio,long] of [['story',true,false],['story',false,false],['s
       if(url.split('&job=')[0].endsWith('/english-'+editor+'?region=ap-south-1')){
         actions.push(opts.headers['X-Andaaz-Action'])
         assert.equal(JSON.parse(opts.body).text,text)
-        return reply({text,title:'Winter',pages:passages.map(body=>({body,scene:'snow',quote:'source',fictional:false}))})
+        return reply({text,title:'Winter',pages:passages.map(body=>({body,scene:bridge?'bridge':'snow',quote:'source',fictional:false}))})
       }
       throw Error(url)
     }
     await act(async()=>{await server.ssrLoadModule('/src/main.jsx')})
     await act(async()=>document.querySelectorAll('.tabs button')[1].click())
+    if(bridge){
+      const heading=document.querySelector('input[name=title]')
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(heading,'Half Built Bridge')
+      await act(async()=>heading.dispatchEvent(new window.Event('input',{bubbles:true})))
+    }
     if(audio){
       const file=document.querySelector('input[type=file]')
       Object.defineProperty(file,'files',{value:[new File(['audio'],'voice.webm',{type:'audio/webm'})]})
@@ -81,11 +87,15 @@ for(const [editor,audio,long] of [['story',true,false],['story',false,false],['s
       assert.equal(document.querySelector('dialog[open] .sourceWords textarea').value,text)
       await act(async()=>document.querySelector('dialog[open] .englishDraft button').click())
     }
-    const expected=audio?['hi-IN','bedrock','art']:['bedrock','art']
+    const expected=bridge?['hi-IN','bedrock']:audio?['hi-IN','bedrock','art']:['bedrock','art']
     assert.deepEqual(actions,expected)
     assert.equal(saved.pages.length,passages.length)
     assert.equal(document.querySelector('dialog[open] .folio p').textContent,'Snow fell.')
-    if(audio){
+    if(bridge){
+      const sources=[...document.querySelectorAll('.printBook .bridgeScene img')].map(img=>img.getAttribute('src'))
+      assert.deepEqual(sources,Array.from({length:6},(_,i)=>'/bridge/'+(i+1)+'.jpg'))
+      assert.equal(document.querySelector('.artTools'),null)
+    }else if(audio){
       assert.match(document.querySelector('.artStatus').textContent,/Invalid drawing/)
       assert.equal(document.querySelector('dialog[open] .folio svg').getAttribute('viewBox'),'0 0 600 320')
     }else{

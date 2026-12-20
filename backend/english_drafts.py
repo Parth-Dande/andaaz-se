@@ -61,7 +61,13 @@ Do not merge passages, add a title or include commentary."""
 
 def edit_story(runtime,model,original,lines):
     layout='\n'.join(f'[PAGE {i+1}] English prose for passage {i+1}' for i in range(len(lines)))
-    prompt=BOOK+f"""
+    instructions=BOOK
+    if original.pages[0].scene=='bridge':
+        instructions=BOOK.replace('For each numbered page use only its own passage.',
+            'Use the full narration to align six scenes in order. Page 1 river crossing, '
+            '2 foundation work, 3 disagreement and warning, 4 completion and celebration, '
+            '5 flood and collapse, 6 apology and lesson. Preserve the source facts and ending.')
+    prompt=instructions+f"""
 Use this exact plain text layout. Keep every heading in order.
 [TITLE] English book title
 {layout}"""
@@ -73,14 +79,15 @@ Use this exact plain text layout. Keep every heading in order.
         bodies=parts[2::2] if parts[1::2]==[str(i+1) for i in range(len(lines))] else [line['words'] for line in lines]
         for i,(page,body) in enumerate(zip(original.pages,bodies)):
             page.body=english(body)
-            page.scene=stories.choose_scene(page.body,i)
+            if page.scene!='bridge':
+                page.scene=stories.choose_scene(page.body,i)
         return stories.Story.model_validate(original.model_dump())
     except ValueError as exc:
         raise HTTPException(502,'The English story was incomplete. Your saved draft is unchanged.') from exc
 
 
-def generate(guarded,model,text):
-    original=stories.generate(text,'Story',count=None)
+def generate(guarded,model,text,bridge=False):
+    original=stories.generate(text,'Half Built Bridge' if bridge else 'Story',count=None)
     sections=[page.body for page in original.pages]
     lines=guarded(lambda runtime: translate_story(runtime,model,sections))
     return guarded(lambda runtime: edit_story(runtime,model,original,lines))
