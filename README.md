@@ -4,7 +4,7 @@
 
 [Open the interactive demo](https://parth-dande.github.io/andaaz-se/) · [Watch the walkthrough (2:56)](https://parth-dande.github.io/andaaz-se/video/aws-hackathon.mp4) · [Winter Hacks writeup](docs/submission.md)
 
-[![Half Built Bridge — click to watch the narrated project walkthrough](frontend/public/bridge/1.jpg)](https://parth-dande.github.io/andaaz-se/video/aws-hackathon.mp4)
+[![Half Built Bridge — click to watch the narrated project walkthrough](docs/bridge-preview.svg)](https://parth-dande.github.io/andaaz-se/video/aws-hackathon.mp4)
 
 ## Try it in 90 seconds
 
